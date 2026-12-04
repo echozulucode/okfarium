@@ -1,0 +1,10 @@
+{
+  "identifier": "main",
+  "description": "The bundled local desktop webview only",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

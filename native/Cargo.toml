@@ -1,0 +1,32 @@
+[package]
+name = "okfarium-native"
+version = "0.1.0-rc.4"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "okfarium_core"
+
+[[bin]]
+name = "okfarium"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:rmcp", "dep:tokio"]
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+percent-encoding = "2.3"
+pulldown-cmark = { version = "=0.13.0", default-features = false }
+regex = "1"
+rmcp = { version = "=3.5.1", default-features = false, features = ["base64", "macros", "server", "transport-io"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "=0.10.0"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"], optional = true }
+unicode-normalization = "0.1"

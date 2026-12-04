@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+coverage/
+.tmp/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+/desktop/ui/reader-vendor.js
+/desktop/src-tauri/gen/
+/bench-graph.html

@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Adapted for OKFarium. Copyright 2026 EchoZed Labs. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OKF-arium</title><link rel="stylesheet" href="app.css"></head><body>
+<header class="topbar">
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.6 21 7.7 12 12.8 3 7.7Z" fill="currentColor"/><path d="M3 11.4 12 16.5 21 11.4M3 15.1 12 20.2 21 15.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></span><span><strong class="wordmark" aria-label="OKF-arium"><span class="wordmark-okf" aria-hidden="true">OKF</span><span class="wordmark-divider" aria-hidden="true">·</span><span class="wordmark-arium" aria-hidden="true">arium</span></strong><small id="brandScope">Local library</small></span></div>
+  <button id="showBundles" class="icon" aria-label="Bundles panel" aria-pressed="true" title="Bundles panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/></svg></button>
+  <div class="search-wrap" id="searchWrap"><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="5.6"/><path d="m15 15 4.5 4.5"/></svg><input id="query" type="search" aria-label="Search knowledge" placeholder="Search titles, paths, and content…"><kbd title="Ctrl+K">Ctrl K</kbd></div></div>
+  <nav aria-label="View"><button id="library" aria-pressed="true">Library</button><button id="graph" aria-pressed="false">Full Graph</button></nav>
+  <button id="showReader" class="icon" aria-label="Read selected article" title="Read selected article" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M15 5v14"/></svg></button>
+  <button id="add" class="add"><span aria-hidden="true">+</span> Add bundle</button>
+</header>
+<main id="workspace">
+  <aside id="bundles"><h2 class="panel-title">Bundles</h2><div id="repos" class="scroll"></div><p class="panel-note">Choose a local bundle folder containing <code>index.md</code>.</p></aside>
+  <section id="resultsPane" aria-label="Search results">
+    <div class="catalog-bar"><span id="scope">All bundles</span><label>Size <input id="density" type="range" min="145" max="280" step="15" value="190" aria-label="Card size"></label></div>
+    <div id="resultScroll" class="scroll"><div id="results"></div></div>
+  </section>
+</main>
+<section id="reader" hidden aria-label="Concept reader">
+  <div class="reader-toolbar">
+    <button id="backToBrowse" class="add">Back to library</button>
+    <button id="backArticle" class="add" hidden>Previous article</button>
+    <span class="reader-toolbar-label">Concept reader</span>
+    <div class="reader-tabs" role="group" aria-label="Reader mode">
+      <button id="previewMode" aria-pressed="true">Article</button><button id="sourceMode" aria-pressed="false">Source</button>
+    </div>
+  </div>
+  <div id="readerContent">
+    <div id="readerScroll" class="scroll">
+      <header class="reader-heading">
+        <span id="readType" class="chip"></span>
+        <h1 id="readTitle" tabindex="-1"></h1><p id="readPath"></p><p id="readDescription"></p>
+      </header>
+      <article id="preview"></article><div id="source" hidden></div>
+    </div>
+    <aside id="referenceRail" aria-label="Links and references">
+      <h2>Links &amp; References</h2><div id="references" class="scroll"></div>
+    </aside>
+  </div>
+</section>
+<section id="graphPane" hidden><div class="graphbar"><label for="graphRepo">Bundle</label><select id="graphRepo"><option value="">No bundles open</option></select><span id="graphInfo" role="status">Choose a bundle in the library to build its graph.</span><button id="import" class="add">Open graph JSON</button></div><div id="graphHost"><div id="graphEmpty" class="empty-state"><span class="empty-glyph" aria-hidden="true">◇</span><h2>No bundle open</h2><p>Add a bundle to generate its graph automatically.</p></div></div></section>
+<footer class="statusbar"><span id="resultsCount" role="status"></span><span id="state" role="status">Ready</span><span id="localStatus"><i></i> Local · read-only</span></footer>
+<script src="reader-vendor.js" defer></script><script src="reader.js" defer></script><script src="app.js" defer></script></body></html>

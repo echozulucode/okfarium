@@ -1,0 +1,11 @@
+OKFarium
+Copyright 2026 EchoZed Labs
+
+Copyright and license notices for adapted source files were retained.
+See docs/source-provenance.md for input checksums. The
+Open Knowledge Format specifications are independent works. OKFarium does not
+represent or imply upstream endorsement.
+
+The build generates dist/THIRD_PARTY_LICENSES.txt for JavaScript build and
+WebView components. The native Windows ZIP includes a Rust dependency notice
+inventory for review. No Node executable ships in the native package.

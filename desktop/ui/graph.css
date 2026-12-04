@@ -1,0 +1,25 @@
+/* Adapted for OKFarium. Copyright 2026 EchoZed Labs. */
+
+:root{color-scheme:dark;color:#e6eff8;background:#0a1220;font:14px system-ui;--border:#273c53;--muted:#a6b9cd;--pane:#101c2c;--mint:#9ef0d6}*{box-sizing:border-box}body{margin:0}header{padding:20px 24px 16px;border-bottom:1px solid var(--border);background:#0e1929}header small{color:var(--mint);letter-spacing:.18em;text-transform:uppercase}h1{margin:4px 0;font-size:29px}p{line-height:1.45}.muted,#count,#status{color:var(--muted)}#count{margin:0}.controls{padding:9px 24px;display:flex;align-items:center;flex-wrap:wrap;gap:7px;border-bottom:1px solid var(--border)}button,input,select{font:inherit;padding:7px 10px;border:1px solid #3b546a;border-radius:7px;background:#17283a;color:inherit}button{cursor:pointer}button:hover,button[aria-pressed=true]{background:#245466;border-color:var(--mint)}:focus-visible{outline:2px solid var(--mint);outline-offset:1px}main{display:grid;grid-template-columns:minmax(0,1fr) 290px;height:calc(100dvh - 165px);min-height:470px}#viewport{position:relative;overflow:hidden;background:radial-gradient(ellipse at center,#142338,#091220)}#plot{display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none}#plot:active{cursor:grabbing}#plot .n{cursor:pointer}#plot .n circle.mark{stroke:#101b27;stroke-width:1.35}#plot .n:hover circle.mark,#plot .n.on circle.mark{stroke:#fff;stroke-width:2}#plot .n:hover circle.halo,#plot .n.on circle.halo{opacity:.28}.lbl,.zone{fill:#eaf4ff;font:600 13px system-ui;pointer-events:none;paint-order:stroke;stroke:#0c1727;stroke-width:4px;stroke-linejoin:round}.zone{letter-spacing:.06em;font-weight:750;fill:#ecf5ff}.edge{fill:none;pointer-events:none}.hull{pointer-events:none}aside{padding:16px;background:var(--pane);border-left:1px solid var(--border);overflow:auto}aside h2{margin:0 0 9px;font-size:19px}aside h3{margin:15px 0 6px;font-size:14px}aside p{overflow-wrap:anywhere}.topic,.result{display:flex;gap:8px;align-items:center;width:100%;margin:5px 0;text-align:left}.dot{border-radius:100%;width:8px;height:8px;flex:none}.num{margin-left:auto;color:var(--muted)}.receipt{border-left:2px solid var(--mint);padding:7px 9px;margin:6px 0;background:#18283a;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}details{margin:9px 0}summary{cursor:pointer}#tip{pointer-events:none;padding:6px 9px;border:1px solid #516981;background:#102236;border-radius:6px;position:absolute;max-width:220px;overflow-wrap:anywhere;box-shadow:0 4px 12px #0009}#tip[hidden]{display:none}#status{position:absolute;bottom:10px;left:12px;background:#0b1725e8;border-radius:6px;padding:6px 9px;pointer-events:none}@media(max-width:760px){header,.controls{padding-left:12px}main{display:block;height:auto}#viewport{height:60dvh;min-height:300px}aside{border-left:0;border-top:1px solid var(--border);max-height:45dvh}}
+
+/* Keep the chrome in one small toolbar, and collapse the inspector into the canvas. */
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header.controls{padding:6px 12px;min-height:45px;flex:0 0 auto;gap:6px;flex-wrap:wrap}
+.brand{display:flex;gap:8px;align-items:center;margin-right:auto;min-width:0}
+.brand h1{font-size:16px;margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.brand #count{font-size:12px;white-space:nowrap}
+.controls button,.controls select,.controls input{padding:4px 8px}
+.controls #search{width:156px}
+main{flex:1;min-height:0;height:auto;grid-template-columns:minmax(0,1fr)}
+main.open{grid-template-columns:minmax(0,1fr) 280px}
+main:not(.open) aside{display:none}
+#status{font-size:12px;padding:4px 6px}
+#edges{opacity:1}#edges.quiet{opacity:.25}
+#nodes.quiet .n:not(.near){opacity:.65}
+@media(max-width:1000px){.brand #count{display:none}}
+@media(max-width:760px){main.open{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#viewport{height:auto;min-height:0}aside{max-height:34dvh}.controls #search{width:138px}}
+#link-canvas{position:absolute;inset:0 auto auto 0;pointer-events:none;transform-origin:0 0;will-change:transform}#link-canvas.quiet{opacity:.25}#plot{position:relative}
+
+/* The Desktop host uses Assetarium's graphite surfaces. Graph topology colors remain distinct. */
+:root{--border:#2a2e36;--muted:#a1a8b3;--pane:#171a1f;--mint:#7aa2ff;background:#121418;color:#e8eaee;font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+header.controls{background:#171a1f;padding:6px 11px;min-height:42px} .brand h1{font-size:14px}button,input,select{background:#1e2127;border-color:#3a3f49}button:hover,button[aria-pressed=true]{background:#28344c;border-color:#7aa2ff}#viewport{background:radial-gradient(ellipse at center,#1c1f25,#121418)}#status,#tip{background:#171a1f}#tip{border-color:#3a3f49}.receipt{background:#1e2127} .lbl,.zone{stroke:#121418}

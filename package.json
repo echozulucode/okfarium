@@ -1,0 +1,47 @@
+{
+  "name": "okfarium",
+  "version": "0.1.0-rc.3",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Local tools for Open Knowledge Format bundles",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "okfarium": "dist/okfarium.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build:desktop": "node scripts/desktop.mjs",
+    "test:desktop": "node tests/desktop.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "package:windows-local": "node scripts/package-windows-local.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "esbuild": "0.28.2",
+    "markdown-it": "14.3.3",
+    "playwright-core": "1.60.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5",
+    "yaml": "2.8.3",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "dist/okfarium.mjs",
+    "dist/THIRD_PARTY_LICENSES.txt",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "docs/source-provenance.md",
+    "examples/bench-notes"
+  ],
+  "overrides": {
+    "@modelcontextprotocol/sdk": {
+      "@hono/node-server": "2.1.6"
+    }
+  }
+}
