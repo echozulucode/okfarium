@@ -11,3 +11,4 @@ test-results/
 /desktop/ui/reader-vendor.js
 /desktop/src-tauri/gen/
 /bench-graph.html
+/desktop/src-tauri/binaries/

@@ -16,7 +16,7 @@ const b = 'bundle-1';
 function connection(roots) {
   const client = new Client({name: 'native-contract', version: '1.0.0'});
   const transport = new StdioClientTransport({command: exe, args: ['mcp', ...roots.flatMap(root => ['--bundle', root])],
-    cwd: tmpdir(), stderr: 'pipe'});
+    cwd: tmpdir(), env: {OKFARIUM_NO_INDEX:'1'}, stderr: 'pipe'});
   return {client, transport};
 }
 async function using(roots, fn) {

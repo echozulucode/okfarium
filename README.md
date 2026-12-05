@@ -2,15 +2,21 @@
 
 Local tools for reading, exploring, and validating Open Knowledge Format (OKF) bundles.
 
-## Run the native Windows candidate
+## Install Desktop on Windows or Ubuntu
+
+See the [desktop installer guide](docs/desktop-installers.md) for standard Tauri Windows setup and Ubuntu DEB builds. Both include Desktop, CLI, local stdio MCP, a two-page offline guide, and connection examples. In Desktop, open About & Setup from the information icon. The headless [container distribution](docs/ubuntu-opencode.md) is separate.
+
+## Run the portable Windows candidate
 
 Extract the Windows x64 ZIP and open `open-demo.cmd`. The package contains **OKF-arium Desktop** and the native **okfarium** console executable. No Node runtime, network, or account is needed. Desktop requires Microsoft Edge WebView2. The ZIP is a local debug candidate, not a signed installer.
 
 ```powershell
 .\okfarium.cmd validate .\examples\bench-notes
 .\okfarium.cmd search .\examples\bench-notes "Cold Start"
-.\okfarium.cmd graph .\examples\bench-notes --format html > bench-graph.html
+.\tools\okfarium.exe graph .\examples\bench-notes --format html > bench-graph.html
 ```
+
+For byte-preserving graph redirection, use the native executable directly in PowerShell 7.4+ or run the same command in Command Prompt. Windows PowerShell 5.1 redirection writes UTF-16, which the saved-graph importer does not accept.
 
 For MCP, use `tools/okfarium.exe` as the command and `mcp --bundle <folder>` as separate arguments. Set absolute paths in your client. Both CLI and MCP run without opening Desktop. The archive includes `mcp.example.json`.
 
@@ -25,7 +31,19 @@ For MCP, use `tools/okfarium.exe` as the command and `mcp --bundle <folder>` as 
 }
 ```
 
-The local MCP exposes `list_bundles`, `search`, `read_page`, `validate` and `graph`. Use the ID from `list_bundles`, and call `resources/read` on a returned graph link. Bundle selection is opt-in and read-only, without Git fetch or remote sync. Desktop snapshots are session-only. Restart MCP or re-add the folder in Desktop to refresh it.
+The local MCP exposes list_bundles, search, read_page, validate, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
+
+## Shared local index (Windows)
+
+On current source builds, Desktop, CLI search/get, and MCP reuse a per-user SQLite cache in the app's Local AppData folder: com.echozed.okfarium/cache/okf-index/v1. The cache contains copies of Markdown. Only select bundles you want to persist on that account. For sensitive or ephemeral use, set OKFARIUM_NO_INDEX=1 in the process environment (including the MCP client's server configuration). No-index mode uses session-only/direct capture and does not create a cache. OKFARIUM_INDEX_HOME can point to an isolated absolute directory on a local fixed drive outside the bundle. Neither mode modifies the selected bundle, fetches Git changes, or sends content over the network; an MCP client may send tool results to its model provider.
+
+Cached results identify their generation and do not claim the working tree has been checked. To check for changes, select a bundle in Desktop and use **Refresh selected bundle**, run index-refresh from the CLI, or call index_refresh in MCP. Reopen a Desktop bundle view or refresh it to use the latest snapshot. CLI index-status and MCP index_status inspect cache state without building. Use the optional generation argument to reopen a retained indexed result. The active and previous generations are retained; older references may be unavailable. Graph resource URIs still expire independently of database generations.
+
+CLI validate and graph use the source folder or explicit snapshot by default. Add --indexed to read a cached validation report or graph, and --generation ID to pin that read. Use direct mode with --as-of for auditable dated reviews. The earlier RC4 ZIP predates this shared index.
+
+## Ubuntu containers and OpenCode
+
+See [Ubuntu CLI/MCP install and OpenCode configuration](docs/ubuntu-opencode.md) for the native Linux executable and an OpenCode 2.x example.
 
 ## Build from source
 
@@ -40,6 +58,6 @@ just package-windows-local
 
 Use `just build-offline` for a build with cached Cargo dependencies, then `just run` for an empty Desktop library. The standalone console can also be built via `just build-native` or `cargo build --locked --manifest-path native/Cargo.toml`. `just build-tools` and `just check-package` support the previous JavaScript baseline for regression checks; they do not produce the native release. The local native ZIP and checksum are written to `dist/releases/`.
 
-CLI validation and graph accept a bundle folder or snapshot JSON with `files` and `asOf`. Exit code 0 is a structural pass, 1 means failed structural checks or unsupported version (best-effort output), and 2 means the operation could not run. Advisory-only findings do not change the exit code. An incomplete local Markdown capture also exits 1: JSON and MCP report `reviewStatus: incomplete_capture` and an omission receipt rather than a conformance pass. A supplied snapshot does not establish filesystem completeness. An explicitly selected folder may omit the bundle index; the index-less default is OKF 0.3, not an inferred declaration. Reports and graphs may contain titles, local relative paths, and excerpts; keep exports of private bundles private.
+CLI validation and graph accept a bundle folder or snapshot JSON with `files` and `asOf`. Exit code 0 is a structural pass, 1 means failed structural checks or unsupported version (best-effort output), and 2 means the operation could not run. Advisory-only findings do not change the exit code. An incomplete direct Markdown capture exits 1 and records an omission receipt rather than a conformance pass. An indexed refresh rejects an incomplete capture and keeps any previous generation. A supplied snapshot does not establish filesystem completeness. An explicitly selected folder may omit the bundle index; the index-less default is OKF 0.3, not an inferred declaration. Reports and graphs may contain titles, local relative paths, and excerpts; keep exports of private bundles private.
 
 Apache License 2.0. See [NOTICE](NOTICE), [source provenance](docs/source-provenance.md) and the [candidate status](docs/status.md).

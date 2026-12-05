@@ -38,3 +38,47 @@ This is in the working tree and the locally rebuilt app (`just demo`); the exist
 ## Action icons
 
 Desktop and standalone Full Graph exports use offline SVG controls for zoom, fit, and clear. Desktop keeps words alongside less obvious actions such as opening a saved graph and changing the way links are drawn. Button tooltips, accessible names, keyboard focus and toggle states remain available. No icon font, dependency, or network access was added.
+
+## Shared-index decision
+
+OKF-1.4 is planned, not implemented. On-demand, per-user SQLite replaces eager per-process capture once implemented and qualified. Next: record the baseline for 1, 4, and 8 connections and prove local cache path and bundled FTS5/WAL behavior. No database, source build, or release archive changed in this planning step.
+
+## OKF-1.4.1 baseline and storage spike
+
+The development-host baseline and bundled SQLite capability probe are complete. The near-limit RC4 fixture used 138.42 MiB median private memory across eight idle connections and one single-client attach timed out. Bundled FTS5, WAL publication visibility, competing writer behavior and rollback passed in the isolated probe. The Windows cache resolver and Desktop identity check passed. See [research](research.md) for exact runs and limitations.
+
+Next: OKF-1.4.2, implement the versioned store and one-build coordination. Clean Windows packaged verification belongs to OKF-1.4.5. No live cache was created; Desktop/CLI/MCP still use the existing capture behavior, and release archives are unchanged.
+
+## OKF-1.4.2 versioned shared store
+
+Implemented the opt-in Rust SQLite store behind the sqlite-index feature. One file lock per bundle coordinates initial captures; publication atomically stores the manifest, exact text, FTS rows, report and graph. The active and previous generations are retained. Search, exact read and graph can use a specific retained generation; missing generations are explicitly unavailable. Incomplete capture cannot replace the active generation.
+
+On Windows, eight real test processes started together; one executed the capture and all eight read the same generation. Separate tests stop a first build and a refresh before commit, force SQLite's disk-full error, and verify recovery. Reachability and incompatible database checks keep a cached bundle from silently replacing or shadowing other data. Run just test-index-store to reproduce. These are storage-layer tests, not yet measurements of indexed MCP clients.
+
+Next: OKF-1.4.3 wires lazy startup and the shared store into Desktop, CLI, and MCP. Runtime behavior and release archives remain unchanged. User AppData was not written.
+
+## OKF-1.4.3 client integration
+
+The Windows source build now defaults to one local cache across Desktop, CLI search/get and MCP. Idle MCP discovery works without a source scan or a cache directory. Cached read results identify their generation and do not assert freshness. Added explicit cache status and refresh, optional pinned-generation reads, indexed graph/review options, and no-index mode. Direct CLI validation and graph are still fresh or caller-pinned, not implicitly cached.
+
+Desktop reads the shared generation, reuses its graph, and includes a refresh button for the selected bundle. Tests use isolated directories, not normal AppData. The existing published/local RC4 archives were not changed. Next: OKF-1.4.4 covers refresh optimization, recheck evidence, recovery controls and stronger safety/parity; qualify the exact portable artifact and realistic concurrency in OKF-1.4.5.
+
+## Ubuntu CLI/MCP and OpenCode
+
+Added the Ubuntu 24.04 container build and [installation guide](ubuntu-opencode.md), with separate OpenCode 1.x and 2.x examples. The Linux source build passed on Ubuntu 22.04 x86-64 under WSL, including the eight-process store test and a stdio smoke against a synthetic bundle. Windows regression tests remained green. The OpenCode instructions were checked against its documentation, not a live client login. Ubuntu 24.04 linux/amd64 built in Podman and passed the non-root, network-disabled CLI and stdio smoke. No image was published. Test any organization-specific OpenCode setup and persistent volume permissions in the target container.
+
+OpenCode 2.4.5 discovered and connected to OKFarium in a disposable offline Ubuntu 24.04 container after one cold-start retry; discovery created no index. Agent tool calls and graph-resource reads through OpenCode itself remain an acceptance gate. Windows and the Ubuntu container were also verified to use bundled SQLite 3.53.2 in WAL mode. The Windows index suite passed all eight tests, including the new linkage/WAL regression. See [evidence](research.md). Nothing was published.
+
+## Native installer candidates
+
+Built Windows x64 NSIS and Ubuntu 24.04 amd64 DEB using host-native Tauri bundling, with SHA-256 receipts under dist/installers/. Both deliver Desktop plus the native CLI/stdio MCP executable. Windows setup bundles offline WebView2; the extracted payload passed Desktop/CLI/MCP checks. Ubuntu passed install, launch, CLI/MCP, and uninstall checks in a disposable offline container. See [build and install instructions](desktop-installers.md) and [evidence](research.md). Windows clean-machine installer lifecycle, publication, and signing remain open; no live workstation install or publication was performed.
+
+## Desktop 0.1.1: About & Setup
+
+The information icon opens the app and CLI/MCP versions, configured index mode and location, local layout reset, and two installed-help actions. Card size and Bundles panel visibility persist locally. Connection configuration remains client-owned. Both installers now include the two-page Typst quick-start and connection examples for Claude Code, Claude Desktop, Antigravity, and OpenCode 1.x/2.x. The 0.1.1 packages and checksums are under dist/installers/; the manual can also be built alone with just build-help. See [installer guide](desktop-installers.md). No publication or existing client settings changes.
+
+## Desktop 0.1.2 and 0.1.3: app icon and saved bundles
+
+Desktop 0.1.2 shipped locally with the new icon in the Windows app and setup executable and in the Ubuntu launcher. Desktop 0.1.3 retains that icon and saves folders selected with Add bundle to per-user configuration, separately from the SQLite index. It restores available paths, preserves unavailable ones, and can forget an entry without changing the bundle files. Command-line folders are session-only. Versions 0.1.2 and earlier had no saved list to migrate.
+
+Both 0.1.3 installers and their SHA-256 files are under dist/installers/. The extracted Windows 0.1.3 app passed the offline restart and Forget suite, including moving the executable to a different install location, and the packaged CLI/MCP test. Six Desktop Rust tests passed. A disposable Ubuntu 24.04 install upgraded from 0.1.2 to 0.1.3 and started with a seeded per-user saved list whose bytes were unchanged. The unattended GTK picker test was inconclusive. A clean Windows in-place installer test is still open. No workstation installation, publication, or Git push was performed.

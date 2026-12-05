@@ -4,15 +4,16 @@ The Gherkin describes externally visible behavior. It does not drive the existin
 
 | Capability | Feature | First evidence or automation starting point |
 | --- | --- | --- |
-| Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; add invalid folder, reopen, and clean-start cases |
+| Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; `tests/desktop-bundle-persistence.mjs` and Desktop Rust registry tests |
 | Find exact pages | [Find bundle pages](find_bundle_pages.feature) | `tests/native-parity.test.mjs`, `tests/desktop.mjs`; add same-title across roots |
 | Read and follow references | [Read concept articles](read_concept_articles.feature) | `tests/desktop.mjs`; add unavailable reference, source and scroll restore cases |
 | Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; add saved import and graph controls |
 | Verify capture scope | [Verify capture scope](verify_capture_scope.feature) | Native CLI/MCP contract tests; Desktop uses the shared capture receipt |
 | Validate structure and evidence | [Review bundle quality](review_bundle_quality.feature) | `native/tests/core_contract.rs`, frozen parity and public test fixtures |
 | Script local reports and exports | [Automate bundle workflows](automate_bundle_workflows.feature) | `tests/native-parity.test.mjs`; add operational status and offline export navigation |
-| Use local MCP | [Access bundles from an assistant](access_bundles_from_an_assistant.feature) | `tests/native-mcp-contract.test.mjs`, `tests/native-parity.test.mjs`; named client smoke remains open |
+| Use local MCP | [Access bundles from an assistant](access_bundles_from_an_assistant.feature) | `tests/native-mcp-contract.test.mjs`, `tests/native-parity.test.mjs`, `tests/native-index.test.mjs`; named client smoke remains open |
 | Limit access | [Protect local bundle scope](protect_local_bundle_scope.feature) | Core tests and native MCP tests; keep platform-specific filesystem cases separate |
+| Install Windows and Ubuntu packages | [Install Desktop and local tools](install_desktop_and_local_tools.feature) | scripts/test-installed-cli.mjs; clean workstation lifecycle remains a release check |
 | Run the Windows ZIP | [Run the portable candidate](run_the_portable_candidate.feature) | `tests/desktop.mjs`, package scripts and prior unpacked smoke; clean VM remains open |
 | Restore high-value portable workflows | [Portable review and discovery](portable_review_and_discovery.feature) | Proposed; implement and automate each behavior before removing `@planned` |
 

@@ -65,3 +65,19 @@
 @media(forced-colors:active){.wordmark-okf,.wordmark-arium,.wordmark-divider{color:CanvasText}}
 
 .action-with-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px}.action-with-icon svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.action-with-icon .action-label{margin:0;color:inherit;font:inherit}
+
+#setupDialog{width:min(520px,calc(100% - 36px));max-height:calc(100% - 44px);padding:0;color:var(--fg);background:var(--surface);border:1px solid var(--line-strong);border-radius:13px;box-shadow:0 20px 70px #0009;overflow:auto}
+#setupDialog::backdrop{background:#080b12b3}
+.setup-heading{display:flex;justify-content:space-between;align-items:start;padding:22px 22px 14px}
+.setup-heading h2{font-size:22px;line-height:1.2;letter-spacing:-.02em;margin:4px 0 0}
+.setup-eyebrow{font-size:11px;letter-spacing:.09em;text-transform:uppercase;margin:0;color:var(--accent);font-weight:700}
+.setup-versions{display:flex;gap:24px;margin:0;padding:0 22px 17px}
+.setup-versions dt{font-size:11px;color:var(--muted)}.setup-versions dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
+#setupDialog section{border-top:1px solid var(--line);padding:13px 22px}
+#setupDialog section h3{font-size:13px;margin:0 0 5px}
+#setupDialog section p{color:var(--muted);margin:0 0 8px}#setupDialog section p:last-child{margin-bottom:0}
+.setup-actions{display:flex;flex-wrap:wrap;gap:8px}.setup-actions+.setup-status,#setupAvailability{margin-top:8px!important}
+.setup-path{display:block;overflow-wrap:anywhere;font:11px/1.5 ui-monospace,Consolas,monospace;user-select:text}
+#setupDialog .setup-error{color:var(--danger)}.setup-status{padding:0 22px;margin:8px 0 16px;color:var(--accent)}
+
+#repos .unavailable-bundle{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 6px;padding:7px 6px;color:var(--muted)}#repos .unavailable-bundle .repo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#repos .unavailable-bundle small{grid-column:1;color:var(--subtle)}#repos .unavailable-bundle button{grid-column:2;grid-row:1/3;display:block;padding:3px 5px;border:1px solid var(--line-strong);width:auto}.forget-bundle{flex:none;padding:3px 6px;border:1px solid var(--line-strong);color:var(--muted)}

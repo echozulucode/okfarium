@@ -17,3 +17,16 @@ issues:
     next_action: Run isolated real-client smoke using the fictional example in OKF-1.3.
     history:
       - 2026-12-05: Kept separate from protocol harness results.
+
+  - id: OKF-I003
+    title: Unused MCP connections eagerly capture duplicate bundle data
+    observed: The Rust server scans configured roots before stdio startup; two independent connections held their own snapshots.
+    expected: Idle connections do not scan; concurrent clients reuse one local index per compatible bundle.
+    trace_link: sqlite-index-plan.md
+    status: open
+    next_action: Rebenchmark representative and near-limit bundles against the exact release executable in OKF-1.4.5.
+    history:
+      - 2026-12-05: Promoted shared-index qualification to a release gate.
+      - 2026-12-05: Baseline confirmed near-linear idle memory growth and one near-limit attach timeout; WAL and FTS5 passed separately.
+      - 2026-12-05: One capture across eight Windows processes verified at the storage boundary; the shipped runtime is unchanged.
+      - 2026-12-05: Indexed MCP no longer captures at discovery; eight stdio clients shared the CLI generation. Release scale qualification remains open.

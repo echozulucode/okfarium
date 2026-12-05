@@ -1,0 +1,10 @@
+[package]
+name = "okfarium-sqlite-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+okfarium-native = { path = "../../native", default-features = false }
+rusqlite = { version = "=0.40.2", features = ["bundled"] }

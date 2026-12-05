@@ -23,47 +23,115 @@ struct GraphAsset {
     text: String,
     mime: &'static str,
 }
+struct Bundle {
+    root: PathBuf,
+    direct: Mutex<Option<Arc<Input>>>,
+}
+impl Bundle {
+    fn direct(&self) -> Result<Arc<Input>> {
+        let mut cell = self.direct.lock().map_err(|_| "Bundle unavailable.")?;
+        if let Some(input) = cell.as_ref() {
+            return Ok(Arc::clone(input));
+        }
+        let input = Arc::new(Input::capture(&self.root, today())?);
+        *cell = Some(Arc::clone(&input));
+        Ok(input)
+    }
+}
 struct State {
-    bundles: Vec<(String, Input)>,
+    #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+    cache: Option<okfarium_core::cache_runtime::Cache>,
+    bundles: Vec<(String, Bundle)>,
     resources: Mutex<VecDeque<GraphAsset>>,
     next: AtomicU64,
 }
 #[derive(Clone)]
 struct Host(Arc<State>);
 
-const TOOLS: [(&str, &str, &[&str], &[&str]); 5] = [
+const TOOLS: [(&str, &str, &[&str], &[&str]); 7] = [
     (
         "list_bundles",
-        "List configured captured bundle IDs without returning host paths.",
+        "List configured bundle IDs and available index state without returning host paths.",
         &[],
         &[],
     ),
     (
         "search",
         "Search a captured bundle by title, path, and keyword.",
-        &["bundle", "query", "limit"],
+        &["bundle", "query", "limit", "generation"],
         &["bundle", "query"],
     ),
     (
         "read_page",
         "Read an exact page inside a captured bundle.",
-        &["bundle", "path"],
+        &["bundle", "path", "generation"],
         &["bundle", "path"],
     ),
     (
         "validate",
         "Review format and links in a captured bundle.",
-        &["bundle", "offset", "limit"],
+        &["bundle", "offset", "limit", "generation"],
         &["bundle"],
     ),
     (
         "graph",
         "Return a session-scoped link to offline graph JSON or HTML.",
-        &["bundle", "format"],
+        &["bundle", "format", "generation"],
+        &["bundle"],
+    ),
+    (
+        "index_status",
+        "Show whether the bundle has a saved index without scanning.",
+        &["bundle"],
+        &["bundle"],
+    ),
+    (
+        "index_refresh",
+        "Recheck the source and update the local cache. Never writes to the bundle.",
+        &["bundle"],
         &["bundle"],
     ),
 ];
 impl Host {
+    fn indexed(&self) -> bool {
+        #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+        {
+            self.0.cache.is_some()
+        }
+        #[cfg(not(all(any(windows, target_os = "linux"), feature = "sqlite-index")))]
+        {
+            false
+        }
+    }
+    fn bundle_status(&self, id: &str, bundle: &Bundle) -> Result<Value> {
+        #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+        if let Some(cache) = &self.0.cache {
+            let snapshot = match cache.open(&bundle.root, false)? {
+                Some(store) => store.current()?,
+                None => None,
+            };
+            let label = bundle
+                .root
+                .file_name()
+                .and_then(|p| p.to_str())
+                .unwrap_or("Local bundle");
+            if let Some(snapshot) = snapshot {
+                let mut row = serde_json::to_value(snapshot).map_err(|e| e.to_string())?;
+                row["id"] = json!(id);
+                row["label"] = json!(label);
+                row["indexStatus"] = json!("cached");
+                row["freshness"] = json!("not-verified");
+                return Ok(row);
+            }
+            return Ok(json!({"id":id,"label":label,"indexStatus":"not-indexed"}));
+        }
+        let input = bundle.direct()?;
+        let mut row = input.snapshot();
+        row["id"] = json!(id);
+        row["capture"] = input.capture_receipt();
+        Ok(row)
+    }
+
     fn find_tool(
         name: &str,
     ) -> Result<&'static (
@@ -90,14 +158,16 @@ impl Host {
                 .0
                 .bundles
                 .iter()
-                .map(|(id, input)| {
-                    let mut s = input.snapshot();
-                    s["id"] = json!(id);
-                    s["capture"] = input.capture_receipt();
-                    s
+                .map(|(id, bundle)| {
+                    self.bundle_status(id, bundle).unwrap_or_else(
+                        |error| json!({"id":id,"indexStatus":"unavailable","error":error}),
+                    )
                 })
                 .collect::<Vec<_>>();
             return Ok(CallToolResult::structured(json!({"bundles":list})));
+        }
+        if !self.indexed() && (name.starts_with("index_") || args.contains_key("generation")) {
+            return Err("Saved-index operations are unavailable in no-index mode.".into());
         }
         let string = |key: &str, max: usize| -> Result<&str> {
             args.get(key)
@@ -116,69 +186,149 @@ impl Host {
                 .transpose()
         };
         let b = string("bundle", 512)?;
-        let input = self
+        let bundle = self
             .0
             .bundles
             .iter()
             .find(|(id, _)| id == b)
-            .map(|(_, s)| s)
+            .map(|(_, item)| item)
             .ok_or("Unsupported bundle.")?;
+        let graph_format = || {
+            if args.contains_key("format") {
+                string("format", 4)
+            } else {
+                Ok("json")
+            }
+        };
+        #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+        if let Some(cache) = &self.0.cache {
+            if name == "index_status" {
+                return Ok(CallToolResult::structured(self.bundle_status(b, bundle)?));
+            }
+            // Check arguments before a malformed request can trigger a cold capture.
+            match name {
+                "search" => {
+                    let query = string("query", 180)?;
+                    if !query.chars().any(char::is_alphanumeric) {
+                        return Err("Search requires at least one word or number.".into());
+                    }
+                    num("limit", 1, 100)?;
+                }
+                "read_page" => {
+                    string("path", 512)?;
+                }
+                "validate" => {
+                    num("offset", 0, 9_007_199_254_740_991)?;
+                    num("limit", 1, 1000)?;
+                }
+                "graph" => {
+                    if !matches!(graph_format()?, "json" | "html") {
+                        return Err("Unsupported graph format.".into());
+                    }
+                }
+                _ => {}
+            }
+            let pinned = args
+                .contains_key("generation")
+                .then(|| string("generation", 64))
+                .transpose()?;
+            if pinned.is_some_and(|g| {
+                g.len() != 64
+                    || !g
+                        .bytes()
+                        .all(|x| x.is_ascii_digit() || (b'a'..=b'f').contains(&x))
+            }) {
+                return Err("Generation must be a lowercase SHA-256 identifier.".into());
+            }
+            let store = cache
+                .open(&bundle.root, pinned.is_none())?
+                .ok_or("Index snapshot unavailable.")?;
+            if name == "index_refresh" {
+                let v = store.refresh(&today())?;
+                return Ok(CallToolResult::structured(
+                    json!({"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
+                ));
+            }
+            let id = match pinned {
+                Some(g) => g.to_owned(),
+                None => store.ensure(&today())?.snapshot.generation,
+            };
+            let g = Some(id.as_str());
+            let mut value = match name {
+                "search" => store.search(
+                    g,
+                    string("query", 180)?,
+                    num("limit", 1, 100)?.unwrap_or(30),
+                )?,
+                "read_page" => store.read(g, string("path", 512)?)?,
+                "validate" => store.review_page(
+                    g,
+                    num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
+                    num("limit", 1, 1000)?.unwrap_or(100),
+                )?,
+                "graph" => {
+                    let mut graph = store.graph(g)?;
+                    graph["freshness"] = json!("not-verified");
+                    return self.graph_result(graph, graph_format()?);
+                }
+                _ => return Err("Unknown tool.".into()),
+            };
+            value["freshness"] = json!("not-verified");
+            return Ok(CallToolResult::structured(value));
+        }
+        let input = bundle.direct()?;
         Ok(match name {
             "search" => CallToolResult::structured(
                 input.search(string("query", 180)?, num("limit", 1, 100)?.unwrap_or(30))?,
             ),
             "read_page" => CallToolResult::structured(input.read(string("path", 512)?)?),
             "validate" => {
-                let mut working = input.clone();
+                let mut working = (*input).clone();
                 working.offset = num("offset", 0, 9_007_199_254_740_991)?;
                 working.limit = num("limit", 1, 1000)?;
                 CallToolResult::structured(inspect(&working).0)
             }
-            "graph" => {
-                let format = if args.contains_key("format") {
-                    string("format", 4)?
-                } else {
-                    "json"
-                };
-                let (_, graph) = inspect(input);
-                let (text, mime, name) = match format {
-                    "json" => (graph.to_string(), "application/json", "OKFarium graph JSON"),
-                    "html" => (graph_html(&graph)?, "text/html", "OKFarium graph HTML"),
-                    _ => return Err("Unsupported graph format.".into()),
-                };
-                if text.len() > 8 * 1024 * 1024 {
-                    return Err("Graph exceeds 8 MiB; use a smaller bundle.".into());
-                }
-                let uri = format!(
-                    "okfarium://graph/{}-{}",
-                    std::process::id(),
-                    self.0.next.fetch_add(1, Ordering::Relaxed)
-                );
-                let mut cache = self
-                    .0
-                    .resources
-                    .lock()
-                    .map_err(|_| "Graph cache is unavailable")?;
-                if cache.len() >= 4 {
-                    cache.pop_front();
-                }
-                cache.push_back(GraphAsset {
-                    uri: uri.clone(),
-                    text,
-                    mime,
-                });
-                let payload = json!({"snapshot":graph["snapshot"],"conformant":graph["conformant"],"reviewStatus":graph["reviewStatus"],"capture":graph["capture"],
-     "pages":graph["pages"].as_array().map_or(0,Vec::len),"links":graph["links"].as_array().map_or(0,Vec::len),"omittedOccurrences":graph["omittedOccurrences"]});
-                let link = serde_json::from_value(
-                    json!({"type":"resource_link","uri":uri,"name":name,"mimeType":mime}),
-                )
-                .map_err(|e| e.to_string())?;
-                let mut result = CallToolResult::structured(payload);
-                result.content.push(link);
-                result
-            }
+            "graph" => return self.graph_result(inspect(&input).1, graph_format()?),
             _ => return Err("Unknown tool.".into()),
         })
+    }
+
+    fn graph_result(&self, graph: Value, format: &str) -> Result<CallToolResult> {
+        let (text, mime, name) = match format {
+            "json" => (graph.to_string(), "application/json", "OKFarium graph JSON"),
+            "html" => (graph_html(&graph)?, "text/html", "OKFarium graph HTML"),
+            _ => return Err("Unsupported graph format.".into()),
+        };
+        if text.len() > 8 * 1024 * 1024 {
+            return Err("Graph exceeds 8 MiB; use a smaller bundle.".into());
+        }
+        let uri = format!(
+            "okfarium://graph/{}-{}",
+            std::process::id(),
+            self.0.next.fetch_add(1, Ordering::Relaxed)
+        );
+        let mut cache = self
+            .0
+            .resources
+            .lock()
+            .map_err(|_| "Graph cache is unavailable")?;
+        if cache.len() >= 4 {
+            cache.pop_front();
+        }
+        cache.push_back(GraphAsset {
+            uri: uri.clone(),
+            text,
+            mime,
+        });
+        let payload = json!({"snapshot":graph["snapshot"],"conformant":graph["conformant"],"reviewStatus":graph["reviewStatus"],"capture":graph["capture"],"freshness":graph["freshness"],
+     "pages":graph["pages"].as_array().map_or(0,Vec::len),"links":graph["links"].as_array().map_or(0,Vec::len),"omittedOccurrences":graph["omittedOccurrences"]});
+        let link = serde_json::from_value(
+            json!({"type":"resource_link","uri":uri,"name":name,"mimeType":mime}),
+        )
+        .map_err(|e| e.to_string())?;
+        let mut result = CallToolResult::structured(payload);
+        result.content.push(link);
+        Ok(result)
     }
 }
 impl ServerHandler for Host {
@@ -199,18 +349,24 @@ impl ServerHandler for Host {
     ) -> std::result::Result<ListToolsResult, ErrorData> {
         let mut out = vec![];
         for &(name, description, available, required) in &TOOLS {
+            if !self.indexed() && name.starts_with("index_") {
+                continue;
+            }
             let mut props = Map::new();
             for &field in available {
+                if !self.indexed() && field == "generation" {
+                    continue;
+                }
                 props.insert(field.into(),match field{
     "bundle"=>json!({"type":"string","enum":self.0.bundles.iter().map(|(id,_)|id).collect::<Vec<_>>()}),
     "query"=>json!({"type":"string","minLength":1,"maxLength":180}),"path"=>json!({"type":"string","minLength":1,"maxLength":512}),
-    "format"=>json!({"type":"string","enum":["json","html"]}),"offset"=>json!({"type":"integer","minimum":0}),
+    "generation"=>json!({"type":"string","pattern":"^[0-9a-f]{64}$"}),"format"=>json!({"type":"string","enum":["json","html"]}),"offset"=>json!({"type":"integer","minimum":0}),
     _=>json!({"type":"integer","minimum":1,"maximum":if name=="search"{100}else{1000}}),
    });
             }
             let tool:Tool=serde_json::from_value(json!({"name":name,"description":description,
     "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false},
-    "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}))
+    "annotations":{"readOnlyHint":name!="index_refresh","destructiveHint":false,"openWorldHint":false}}))
     .map_err(|e|ErrorData::internal_error(e.to_string(),None))?;
             out.push(tool);
         }
@@ -256,9 +412,17 @@ impl ServerHandler for Host {
 pub async fn serve(roots: Vec<PathBuf>) -> Result<()> {
     let mut bundles = vec![];
     for (i, path) in roots.iter().enumerate() {
-        bundles.push((format!("bundle-{}", i + 1), Input::capture(path, today())?));
+        bundles.push((
+            format!("bundle-{}", i + 1),
+            Bundle {
+                root: std::path::absolute(path).map_err(|_| "Invalid bundle folder.")?,
+                direct: Mutex::new(None),
+            },
+        ));
     }
     Host(Arc::new(State {
+        #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+        cache: okfarium_core::cache_runtime::Cache::from_env()?,
         bundles,
         resources: Mutex::new(VecDeque::new()),
         next: AtomicU64::new(1),

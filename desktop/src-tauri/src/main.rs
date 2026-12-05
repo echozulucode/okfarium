@@ -2,9 +2,12 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod catalog;
 mod projector;
+mod registry;
+mod setup;
 use catalog::{Catalog, Entry, RepoInfo};
+use registry::Registry;
 use std::{path::PathBuf, sync::Mutex};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 fn picked_path(file: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
@@ -12,10 +15,7 @@ fn picked_path(file: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-async fn add_repo(
-    app: tauri::AppHandle,
-    state: State<'_, Mutex<Catalog>>,
-) -> Result<Option<RepoInfo>, String> {
+async fn add_repo(app: tauri::AppHandle) -> Result<Option<RepoInfo>, String> {
     let Some(file) = app
         .dialog()
         .file()
@@ -25,10 +25,39 @@ async fn add_repo(
         return Ok(None);
     };
     let root = picked_path(file)?;
-    let repo = tauri::async_runtime::spawn_blocking(move || catalog::scan(&root))
+    tauri::async_runtime::spawn_blocking(move || {
+        let repo = catalog::scan(&root)?;
+        let canonical = repo.root().to_owned();
+        let profile = app.state::<BundleProfile>();
+        let state = app.state::<Mutex<Catalog>>();
+        let entry = {
+            let mut catalog = state.lock().map_err(|e| e.to_string())?;
+            remember_repo(&mut catalog, profile.registry()?, repo)?
+        };
+        if let Some(report) = profile.report.lock().map_err(|e| e.to_string())?.as_mut() {
+            report.unavailable.retain(|path| path != &canonical);
+        }
+        Ok(Some(entry))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn refresh_bundle(
+    state: State<'_, Mutex<Catalog>>,
+    repo_id: usize,
+) -> Result<RepoInfo, String> {
+    let root = state.lock().map_err(|e| e.to_string())?.root(repo_id)?;
+    let refresh_root = root.clone();
+    let repo = tauri::async_runtime::spawn_blocking(move || catalog::refresh(&refresh_root))
         .await
         .map_err(|e| e.to_string())??;
-    Ok(Some(state.lock().map_err(|e| e.to_string())?.insert(repo)?))
+    let mut catalog = state.lock().map_err(|e| e.to_string())?;
+    if catalog.root(repo_id)? != root {
+        return Err("The bundle selection changed during refresh.".into());
+    }
+    catalog.insert(repo)
 }
 
 #[tauri::command]
@@ -36,10 +65,13 @@ async fn build_bundle_graph(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
 ) -> Result<serde_json::Value, String> {
-    let snapshot = state
-        .lock()
-        .map_err(|e| e.to_string())?
-        .graph_snapshot(repo_id)?;
+    let snapshot = {
+        let catalog = state.lock().map_err(|e| e.to_string())?;
+        if let Some(graph) = catalog.stored_graph(repo_id)? {
+            return Ok(graph);
+        }
+        catalog.graph_snapshot(repo_id)?
+    };
     tauri::async_runtime::spawn_blocking(move || projector::project(snapshot))
         .await
         .map_err(|e| e.to_string())?
@@ -73,10 +105,10 @@ fn search(
     query: String,
     repo_id: Option<usize>,
 ) -> Result<Vec<Entry>, String> {
-    Ok(state
+    state
         .lock()
         .map_err(|e| e.to_string())?
-        .search(&query, repo_id))
+        .search(&query, repo_id)
 }
 
 #[tauri::command]
@@ -127,10 +159,24 @@ fn open_reference(url: String) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let mut child = std::process::Command::new("xdg-open")
+            .arg(url.as_str())
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|_| "Could not open the default browser.".to_string())?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = url;
-        Err("Opening web references is supported on Windows only.".into())
+        Err("Opening web references is not supported on this platform.".into())
     }
 }
 
@@ -169,6 +215,144 @@ mod reference_tests {
     }
 }
 
+#[derive(Clone, Default, serde::Serialize)]
+struct RestoreReport {
+    unavailable: Vec<PathBuf>,
+    warning: Option<String>,
+}
+
+struct BundleProfile {
+    registry: Result<Registry, String>,
+    report: Mutex<Option<RestoreReport>>,
+}
+
+impl BundleProfile {
+    fn new(app: &tauri::App) -> Self {
+        let directory = match std::env::var_os("OKFARIUM_CONFIG_HOME") {
+            Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+            _ => {
+                let result = if cfg!(windows) {
+                    app.path().app_local_data_dir()
+                } else {
+                    app.path().app_config_dir()
+                };
+                result.map_err(|_| "Could not locate the OKFarium settings folder.".to_string())
+            }
+        };
+        Self {
+            registry: directory.and_then(Registry::new),
+            report: Mutex::default(),
+        }
+    }
+
+    fn registry(&self) -> Result<&Registry, String> {
+        self.registry.as_ref().map_err(Clone::clone)
+    }
+}
+
+#[tauri::command]
+async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = app.state::<BundleProfile>();
+        let state = app.state::<Mutex<Catalog>>();
+        let mut slot = profile.report.lock().map_err(|e| e.to_string())?;
+        if let Some(report) = slot.as_ref() {
+            return Ok(report.clone());
+        }
+        let mut report = RestoreReport::default();
+        match profile.registry().and_then(Registry::roots) {
+            Ok(roots) => {
+                for root in roots {
+                    match catalog::scan(&root) {
+                        Ok(repo) => {
+                            if state.lock().map_err(|e| e.to_string())?.insert(repo).is_err() {
+                                report.warning = Some("Not all saved bundles fit alongside the folders opened for this session.".into());
+                            }
+                        }
+                        Err(_) => report.unavailable.push(root),
+                    }
+                }
+            }
+            Err(error) => report.warning = Some(error),
+        }
+        *slot = Some(report.clone());
+        Ok(report)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn forget_repo(
+    state: State<'_, Mutex<Catalog>>,
+    profile: State<'_, BundleProfile>,
+    repo_id: usize,
+) -> Result<(), String> {
+    let mut catalog = state.lock().map_err(|e| e.to_string())?;
+    let root = catalog.root(repo_id)?;
+    profile.registry()?.forget(&root)?;
+    catalog.remove(repo_id);
+    Ok(())
+}
+
+#[tauri::command]
+fn forget_unavailable(profile: State<'_, BundleProfile>, path: PathBuf) -> Result<(), String> {
+    let mut slot = profile.report.lock().map_err(|e| e.to_string())?;
+    let report = slot
+        .as_mut()
+        .ok_or("The saved bundle list is still loading.")?;
+    if !report.unavailable.contains(&path) {
+        return Err("This bundle is not in the unavailable list.".into());
+    }
+    profile.registry()?.forget(&path)?;
+    report.unavailable.retain(|root| root != &path);
+    Ok(())
+}
+
+fn remember_repo(
+    catalog: &mut Catalog,
+    registry: &Registry,
+    repo: catalog::Repo,
+) -> Result<RepoInfo, String> {
+    catalog.check_capacity(&repo)?;
+    registry.remember(repo.root())?;
+    catalog.insert(repo)
+}
+
+#[cfg(test)]
+#[test]
+fn add_bundle_persists_before_reporting_success() {
+    let dir = std::env::temp_dir().join(format!("okfarium-add-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let bundle = dir.join("Example Bundle");
+    std::fs::create_dir(&bundle).unwrap();
+    std::fs::write(bundle.join("index.md"), "# Test bundle\n").unwrap();
+    let profile = dir.join("profile");
+    let registry = Registry::new(profile.clone()).unwrap();
+    let selected = bundle.canonicalize().unwrap();
+    let mut catalog = Catalog::default();
+    remember_repo(&mut catalog, &registry, catalog::fixture_repo(&bundle)).unwrap();
+    let restored = Registry::new(profile.clone()).unwrap().roots().unwrap();
+    assert_eq!(restored, [selected]);
+    let mut restarted = Catalog::default();
+    restarted
+        .insert(catalog::fixture_repo(&restored[0]))
+        .unwrap();
+    assert_eq!(restarted.list().len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(bundle.join("index.md")).unwrap(),
+        "# Test bundle\n"
+    );
+    drop(catalog);
+    drop(restarted);
+    std::fs::remove_file(profile.join("bundles.json")).unwrap();
+    std::fs::remove_file(profile.join("bundles.lock")).unwrap();
+    std::fs::remove_dir(profile).unwrap();
+    std::fs::remove_file(bundle.join("index.md")).unwrap();
+    std::fs::remove_dir(bundle).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
 fn main() {
     let mut catalog = Catalog::default();
     let mut args = std::env::args_os().skip(1);
@@ -186,16 +370,47 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(catalog))
+        .setup(|app| {
+            app.manage(BundleProfile::new(app));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             add_repo,
+            restore_saved_bundles,
+            forget_repo,
+            forget_unavailable,
+            refresh_bundle,
             search,
             read_page,
             load_graph,
             build_bundle_graph,
+            setup::get_setup_info,
+            setup::open_setup_document,
             list_bundles,
             bundle_pages,
             open_reference
         ])
         .run(tauri::generate_context!())
         .expect("could not run OKFarium");
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn shared_index_cache_path_uses_desktop_application_id() {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(
+        config["identifier"],
+        okfarium_core::cache_path::WINDOWS_APP_ID
+    );
+    let path = okfarium_core::cache_path::windows_index_cache_path().unwrap();
+    assert!(path.is_absolute());
+    assert!(
+        path.ends_with(
+            std::path::Path::new(okfarium_core::cache_path::WINDOWS_APP_ID)
+                .join("cache")
+                .join("okf-index")
+                .join("v1")
+        )
+    );
 }

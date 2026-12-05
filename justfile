@@ -80,3 +80,20 @@ package-windows-local:
 rust-mcp-probe:
     cargo build --locked --manifest-path experiments/native-mcp/Cargo.toml
     node experiments/native-mcp/test.mjs
+
+# Exercise the opt-in SQLite store, including multiprocess Windows tests.
+[windows]
+test-index-store:
+    cargo test --locked --offline --manifest-path native/Cargo.toml --features sqlite-index
+
+# Build the unsigned native Tauri installer for this x64 host.
+package-installer:
+    node scripts/build-installers.mjs
+
+# Build and export the Ubuntu desktop DEB through an isolated builder.
+package-ubuntu-desktop runtime="docker":
+    node scripts/package-ubuntu-desktop.mjs {{runtime}}
+
+# Compile the Typst quick-start and MCP examples without building an installer.
+build-help:
+    node scripts/build-help.mjs

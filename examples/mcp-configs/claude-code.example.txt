@@ -1,0 +1,21 @@
+Claude Code: use these commands from the workspace you want to configure.
+Replace the example bundle path with an absolute bundle path before running.
+The local scope applies only to this workspace and is not committed.
+
+WINDOWS POWERSHELL
+$cli = Join-Path $env:LOCALAPPDATA 'OKFarium\okfarium.exe'
+$bundle = 'C:\Knowledge\bench-notes'
+& $cli --version
+claude mcp add --transport stdio --scope local okfarium -- "$cli" mcp --bundle "$bundle"
+claude mcp get okfarium
+
+LINUX SHELL
+cli=/usr/bin/okfarium
+bundle="$HOME/knowledge/bench-notes"
+"$cli" --version
+claude mcp add --transport stdio --scope local okfarium -- "$cli" mcp --bundle "$bundle"
+claude mcp get okfarium
+
+Open a Claude Code session in the same workspace and check /mcp.
+For a custom Windows install folder, change $cli to its installed executable.
+See README.md for an example test prompt and the local index options.

@@ -7,3 +7,13 @@ lessons:
     finding: A benchmark that exits on the first timeout can lose all successful measurements.
     apply: Persist completed fixture results and mark timeout and unrun cases explicitly.
     evidence: ../scripts/benchmark-local.mjs
+
+  - id: OKF-L003
+    finding: Benchmarking one MCP connection hides aggregate idle memory growth from per-process capture.
+    apply: Measure idle private bytes and whole-wave attach at several process counts, retaining failed waves separately.
+    evidence: ../scripts/benchmark-mcp-sessions.mjs
+
+  - id: OKF-L004
+    finding: One committed generation and one source capture are different concurrency guarantees.
+    apply: Count captures before scanning, and test process death before both initial publication and refresh.
+    evidence: ../native/src/sqlite_index/tests.rs

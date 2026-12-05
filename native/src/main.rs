@@ -5,8 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 mod mcp;
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N]\n  okfarium get <bundle-folder> <exact-path> [--raw]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|explore|graph-json|graph-html]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD]\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n";
+use okfarium_core::VERSION;
+const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|explore|graph-json|graph-html] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
 fn json(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v)
         .map(|s| s + "\n")
@@ -22,7 +22,10 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     if cmd == "--version" {
         return Ok((0, format!("{VERSION}\n")));
     }
-    if !matches!(cmd, "search" | "get" | "validate" | "graph" | "mcp") {
+    if !matches!(
+        cmd,
+        "search" | "get" | "validate" | "graph" | "mcp" | "index-status" | "index-refresh"
+    ) {
         return Err("Unknown command. See --help.".into());
     }
     let mut lex = args[1..].iter();
@@ -32,6 +35,8 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     let mut format = None;
     let mut limit = None;
     let mut raw = false;
+    let mut indexed = false;
+    let mut generation = None;
     let mut end = false;
     while let Some(arg) = lex.next() {
         if end {
@@ -60,7 +65,19 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
                 ("search", "limit") if limit.is_none() => {
                     limit = Some(take()?.parse::<usize>().map_err(|_| "Invalid --limit.")?)
                 }
-                ("get", "raw") if inline.is_none() => raw = true,
+                ("get", "raw") if inline.is_none() && !raw => raw = true,
+                ("validate" | "graph", "indexed") if inline.is_none() && !indexed => indexed = true,
+                ("search" | "get" | "validate" | "graph", "generation") if generation.is_none() => {
+                    let g = take()?;
+                    if g.len() != 64
+                        || !g
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                    {
+                        return Err("Generation must be a lowercase SHA-256 identifier.".into());
+                    }
+                    generation = Some(g);
+                }
                 _ => return Err(format!("Invalid or repeated option --{key}.")),
             }
         } else if arg.starts_with('-') {
@@ -73,7 +90,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     }
     if cmd == "mcp" {
         if !pos.is_empty() || roots.is_empty() || roots.len() > 8 {
-            return Err("Supply 1–8 explicit --bundle roots.".into());
+            return Err("Supply 1-8 explicit --bundle roots.".into());
         }
         mcp::serve(roots).await?;
         return Ok((0, String::new()));
@@ -88,6 +105,91 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         return Err("Wrong arguments. See --help.".into());
     }
     let path = Path::new(pos[0]);
+    let maintenance = matches!(cmd, "index-status" | "index-refresh");
+    let explicit_index = maintenance || indexed || generation.is_some();
+    if generation.is_some() && matches!(cmd, "validate" | "graph") && !indexed {
+        return Err(
+            "Use --indexed when selecting an indexed graph or validation generation.".into(),
+        );
+    }
+    if indexed && as_of.is_some() {
+        return Err(
+            "Use direct validation or graph with --as-of, or remove --as-of when using --indexed."
+                .into(),
+        );
+    }
+    #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+    if (explicit_index || matches!(cmd, "search" | "get"))
+        && let Some(cache) = okfarium_core::cache_runtime::Cache::from_env()?
+    {
+        let store = cache.open(path, cmd != "index-status" && generation.is_none())?;
+        if cmd == "index-status" {
+            let current = match store {
+                Some(s) => s.current()?,
+                None => None,
+            };
+            return Ok((
+                0,
+                json(
+                    &serde_json::json!({"indexStatus":if current.is_some(){"cached"}else{"not-indexed"},"snapshot":current,"freshness":"not-verified"}),
+                )?,
+            ));
+        }
+        let store = store.ok_or("Index snapshot unavailable.")?;
+        if cmd == "index-refresh" {
+            let v = store.refresh(&today())?;
+            return Ok((
+                0,
+                json(
+                    &serde_json::json!({"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
+                )?,
+            ));
+        }
+        let id = match generation {
+            Some(g) => g.to_owned(),
+            None => store.ensure(&today())?.snapshot.generation,
+        };
+        let g = Some(id.as_str());
+        return match cmd {
+            "search" => {
+                let mut v = store.search(g, pos[1], limit.unwrap_or(30))?;
+                v["freshness"] = serde_json::json!("not-verified");
+                Ok((0, json(&v)?))
+            }
+            "get" => {
+                let mut v = store.read(g, pos[1])?;
+                if raw {
+                    return Ok((0, v["content"].as_str().unwrap_or("").into()));
+                }
+                v["freshness"] = serde_json::json!("not-verified");
+                Ok((0, json(&v)?))
+            }
+            "graph" | "validate" => {
+                let kind = format.unwrap_or("json");
+                let graph_view =
+                    cmd == "graph" || matches!(kind, "explore" | "graph-json" | "graph-html");
+                let mut value = if graph_view {
+                    store.graph(g)?
+                } else {
+                    store.review(g)?
+                };
+                value["freshness"] = serde_json::json!("not-verified");
+                let status = u8::from(value["conformant"] != true);
+                let out = match (cmd, kind) {
+                    ("graph", "json") | ("validate", "json" | "graph-json") => json(&value)?,
+                    ("graph", "html") | ("validate", "graph-html") => graph_html(&value)?,
+                    ("validate", "report") => review_html(&value),
+                    ("validate", "explore") => explorer_html(&value),
+                    _ => return Err("Unknown format. See --help.".into()),
+                };
+                Ok((status, out))
+            }
+            _ => Err("Unsupported index operation.".into()),
+        };
+    }
+    if explicit_index {
+        return Err("The shared index is unavailable in this configuration.".into());
+    }
     if cmd == "search" || cmd == "get" {
         let input = Input::capture(path, today())?;
         if cmd == "search" {

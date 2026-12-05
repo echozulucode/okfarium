@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "servers": {
+      "okfarium": {
+        "type": "local",
+        "command": [
+          "/usr/bin/okfarium",
+          "mcp",
+          "--bundle",
+          "/home/YOUR-NAME/knowledge/bench-notes"
+        ]
+      }
+    }
+  }
+}

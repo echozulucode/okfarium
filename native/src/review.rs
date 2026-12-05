@@ -312,6 +312,15 @@ fn field_string(v: &Value) -> Option<String> {
 }
 
 pub fn inspect(input: &Input) -> (Value, Value) {
+    inspect_impl(input, false)
+}
+
+#[cfg(feature = "sqlite-index")]
+pub(crate) fn inspect_for_index(input: &Input) -> (Value, Value) {
+    inspect_impl(input, true)
+}
+
+fn inspect_impl(input: &Input, unpaged: bool) -> (Value, Value) {
     let files = &input.files;
     let version = files
         .iter()
@@ -871,8 +880,8 @@ pub fn inspect(input: &Input) -> (Value, Value) {
         };
     let snapshot = input.snapshot();
     let total = diag.len();
-    let offset = input.offset.unwrap_or(0);
-    let limit = input.limit.unwrap_or(100);
+    let offset = if unpaged { 0 } else { input.offset.unwrap_or(0) };
+    let limit = if unpaged { diag.len() } else { input.limit.unwrap_or(100) };
     let graph = json!({"schemaVersion":"okfarium-graph/1","name":pages.iter().find(|p|p["path"]=="index.md").and_then(|p|p["title"].as_str()).unwrap_or("OKF snapshot"),"snapshot":snapshot,"provenance":origin,"version":version,"asOf":input.as_of,"conformant":conformant,"reviewStatus":status,"capture":capture,"pages":pages,"links":links,"omittedOccurrences":omitted});
     let mut limitations = vec![
         "Review uses captured file strings. A local capture receipt covers Markdown only, not asset bytes. The completeness of caller-supplied snapshots, Git revision, external sources, executable examples and human approval are not verified.",

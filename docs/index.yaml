@@ -10,3 +10,10 @@ documents:
     purpose: Open issues and resolutions
   - path: lessons.yaml
     purpose: Durable engineering lessons
+
+  - path: sqlite-index-plan.md
+    purpose: Shared-index architecture, work packages and release acceptance
+  - path: ubuntu-opencode.md
+    purpose: Ubuntu container install, local cache, and OpenCode stdio setup
+  - path: desktop-installers.md
+    purpose: Tauri Windows and Ubuntu desktop installation and build instructions

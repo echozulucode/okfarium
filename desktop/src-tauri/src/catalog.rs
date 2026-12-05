@@ -1,7 +1,10 @@
 // Adapted for OKFarium. Copyright 2026 EchoZed Labs.
 use serde::Serialize;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 #[derive(Clone, Serialize)]
 pub struct RepoInfo {
     id: usize,
@@ -9,12 +12,15 @@ pub struct RepoInfo {
     root: String,
     count: usize,
     skipped: usize,
+    generation: Option<String>,
 }
 pub struct Repo {
     root: PathBuf,
     name: String,
     docs: Vec<Doc>,
     capture: Option<okfarium_core::CaptureReceipt>,
+    #[cfg(windows)]
+    cached: Option<(okfarium_core::sqlite_index::Store, String)>,
 }
 struct Doc {
     path: String,
@@ -66,11 +72,41 @@ fn preview_line(body: &str) -> Option<&str> {
 }
 
 pub fn scan(input: &Path) -> Result<Repo, String> {
-    let root = input.canonicalize().map_err(|e| e.to_string())?;
+    load(input, false)
+}
+pub fn refresh(input: &Path) -> Result<Repo, String> {
+    load(input, true)
+}
+fn load(input: &Path, refresh: bool) -> Result<Repo, String> {
+    let root = input
+        .canonicalize()
+        .map_err(|_| "Bundle folder is unavailable.")?;
+    #[cfg(windows)]
+    if let Some(cache) = okfarium_core::cache_runtime::Cache::from_env()? {
+        let store = cache
+            .open(&root, true)?
+            .ok_or("Could not open local index.")?;
+        let snapshot = if refresh {
+            store.refresh(&okfarium_core::today())?
+        } else {
+            store.ensure(&okfarium_core::today())?
+        }
+        .snapshot;
+        let files = store.files(&snapshot.generation)?;
+        let mut repo = construct(root, files, None);
+        repo.cached = Some((store, snapshot.generation));
+        return Ok(repo);
+    }
+    let _ = refresh;
     let snapshot = okfarium_core::Input::capture(&root, okfarium_core::today())?;
-    let capture = snapshot.capture;
-    let mut docs = snapshot
-        .files
+    Ok(construct(root, snapshot.files, snapshot.capture))
+}
+fn construct(
+    root: PathBuf,
+    files: Vec<okfarium_core::File>,
+    capture: Option<okfarium_core::CaptureReceipt>,
+) -> Repo {
+    let mut docs = files
         .into_iter()
         .map(|file| {
             let title = okfarium_core::page_title(&file);
@@ -94,59 +130,87 @@ pub fn scan(input: &Path) -> Result<Repo, String> {
                 .unwrap_or("Local bundle")
                 .to_owned()
         });
-    Ok(Repo {
+    Repo {
         root,
         name,
         docs,
         capture,
-    })
+        #[cfg(windows)]
+        cached: None,
+    }
+}
+#[cfg(test)]
+pub fn fixture_repo(path: &Path) -> Repo {
+    let root = path.canonicalize().unwrap();
+    let input = okfarium_core::Input::capture(&root, okfarium_core::today()).unwrap();
+    construct(root, input.files, input.capture)
+}
+
+impl Repo {
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn info(&self, id: usize) -> RepoInfo {
+        RepoInfo {
+            id,
+            name: self.name.clone(),
+            root: self.root.to_string_lossy().into_owned(),
+            count: self.docs.len(),
+            skipped: self.capture.as_ref().map_or(0, |r| r.omitted_count),
+            generation: self.generation(),
+        }
+    }
+    fn generation(&self) -> Option<String> {
+        #[cfg(windows)]
+        if let Some((_, id)) = &self.cached {
+            return Some(id.clone());
+        }
+        None
+    }
 }
 #[derive(Default)]
 pub struct Catalog {
-    repos: Vec<Repo>,
+    repos: BTreeMap<usize, Repo>,
+    next_id: usize,
 }
 impl Catalog {
     pub fn list(&self) -> Vec<RepoInfo> {
-        self.repos
-            .iter()
-            .enumerate()
-            .map(|(id, r)| RepoInfo {
-                id,
-                name: r.name.clone(),
-                root: r.root.to_string_lossy().into_owned(),
-                count: r.docs.len(),
-                skipped: r.capture.as_ref().map_or(0, |r| r.omitted_count),
-            })
-            .collect()
+        self.repos.iter().map(|(&id, repo)| repo.info(id)).collect()
+    }
+
+    pub fn check_capacity(&self, repo: &Repo) -> Result<(), String> {
+        if self.repos.len() >= crate::registry::MAX_BUNDLES
+            && !self.repos.values().any(|open| open.root == repo.root)
+        {
+            return Err(
+                "You can open up to eight bundles. Forget one before adding another.".into(),
+            );
+        }
+        Ok(())
     }
 
     pub fn insert(&mut self, r: Repo) -> Result<RepoInfo, String> {
-        let id = match self.repos.iter().position(|x| x.root == r.root) {
-            Some(i) => i,
-            None => self.repos.len(),
-        };
-        if id == 8 {
-            return Err("You can open up to eight bundles in one session.".into());
-        }
-        let info = RepoInfo {
-            id,
-            name: r.name.clone(),
-            root: r
-                .root
-                .to_string_lossy()
-                .trim_start_matches(r"\\?\")
-                .to_string(),
-            count: r.docs.len(),
-            skipped: r.capture.as_ref().map_or(0, |r| r.omitted_count),
-        };
-        if id == self.repos.len() {
-            self.repos.push(r)
-        } else {
-            self.repos[id] = r
-        }
+        self.check_capacity(&r)?;
+        let id = self
+            .repos
+            .iter()
+            .find_map(|(&id, open)| (open.root == r.root).then_some(id))
+            .unwrap_or_else(|| {
+                let id = self.next_id;
+                self.next_id += 1;
+                id
+            });
+        let info = r.info(id);
+        self.repos.insert(id, r);
         Ok(info)
     }
-    pub fn search(&self, query: &str, only: Option<usize>) -> Vec<Entry> {
+
+    pub fn remove(&mut self, id: usize) {
+        self.repos.remove(&id);
+    }
+
+    pub fn search(&self, query: &str, only: Option<usize>) -> Result<Vec<Entry>, String> {
         let q = query
             .trim()
             .chars()
@@ -155,8 +219,50 @@ impl Catalog {
             .to_lowercase();
         let words: Vec<_> = q.split_whitespace().take(12).collect();
         let mut all = Vec::new();
-        for (id, r) in self.repos.iter().enumerate() {
+        for (&id, r) in &self.repos {
             if only.is_some_and(|one| id != one) {
+                continue;
+            }
+            #[cfg(windows)]
+            if let Some((store, generation)) = &r.cached
+                && q.chars().any(char::is_alphanumeric)
+            {
+                let query: String = q
+                    .chars()
+                    .scan(0, |n, c| {
+                        *n += c.len_utf16();
+                        (*n <= 180).then_some(c)
+                    })
+                    .collect();
+                let hits = store.search(Some(generation), &query, 100)?;
+                for hit in hits["results"]
+                    .as_array()
+                    .ok_or("Invalid index search result.")?
+                {
+                    let title = hit["title"].as_str().unwrap_or_default().to_owned();
+                    let path = hit["path"].as_str().unwrap_or_default().to_owned();
+                    let tl = title.to_lowercase();
+                    let score = if tl == q {
+                        5
+                    } else if tl.contains(&q) {
+                        4
+                    } else if path.to_lowercase().contains(&q) {
+                        3
+                    } else {
+                        2
+                    };
+                    all.push((
+                        score,
+                        Entry {
+                            repo_id: id,
+                            repo: r.name.clone(),
+                            title,
+                            path,
+                            line: hit["line"].as_u64().map(|n| n as usize),
+                            snippet: hit["snippet"].as_str().unwrap_or_default().to_owned(),
+                        },
+                    ));
+                }
                 continue;
             }
             for d in &r.docs {
@@ -222,12 +328,12 @@ impl Catalog {
                 .then(a.repo_id.cmp(&b.repo_id))
                 .then(a.path.cmp(&b.path))
         });
-        all.into_iter().take(100).map(|(_, e)| e).collect()
+        Ok(all.into_iter().take(100).map(|(_, e)| e).collect())
     }
     pub fn page_identities(&self, id: usize) -> Result<Value, String> {
         let repo = self
             .repos
-            .get(id)
+            .get(&id)
             .ok_or("Bundle not open in this session")?;
         let entries = repo
             .docs
@@ -255,13 +361,39 @@ impl Catalog {
         serde_json::to_value(entries).map_err(|e| e.to_string())
     }
 
+    pub fn root(&self, id: usize) -> Result<PathBuf, String> {
+        self.repos
+            .get(&id)
+            .map(|r| r.root.clone())
+            .ok_or_else(|| "Bundle not open in this session".into())
+    }
+    pub fn stored_graph(&self, id: usize) -> Result<Option<Value>, String> {
+        let repo = self
+            .repos
+            .get(&id)
+            .ok_or("Bundle not open in this session")?;
+        if repo.docs.len() > 600 {
+            return Err(
+                "This graph is too large for Desktop. You can still browse and read its pages."
+                    .into(),
+            );
+        }
+        #[cfg(windows)]
+        if let Some((store, generation)) = &repo.cached {
+            return validate_graph(store.graph(Some(generation))?).map(Some);
+        }
+        Ok(None)
+    }
     pub fn graph_snapshot(&self, id: usize) -> Result<okfarium_core::Input, String> {
         let repo = self
             .repos
-            .get(id)
+            .get(&id)
             .ok_or("Bundle not open in this session")?;
         if repo.docs.len() > 600 {
-            return Err("This graph is too large for Desktop. You can still browse and read its pages.".into());
+            return Err(
+                "This graph is too large for Desktop. You can still browse and read its pages."
+                    .into(),
+            );
         }
         Ok(okfarium_core::Input {
             files: repo
@@ -281,7 +413,17 @@ impl Catalog {
         })
     }
     pub fn read(&self, id: usize, path: &str) -> Option<String> {
-        let docs = &self.repos.get(id)?.docs;
+        let repo = self.repos.get(&id)?;
+        #[cfg(windows)]
+        if let Some((store, generation)) = &repo.cached {
+            return store
+                .read(Some(generation), path)
+                .ok()?
+                .get("content")?
+                .as_str()
+                .map(str::to_owned);
+        }
+        let docs = &repo.docs;
         let i = docs.binary_search_by(|d| d.path.as_str().cmp(path)).ok()?;
         Some(docs[i].body.clone())
     }
@@ -337,12 +479,14 @@ mod tests {
                 search: format!("first\ngate in {name}"),
             }],
             capture: None,
+            #[cfg(windows)]
+            cached: None,
         };
         let mut c = Catalog::default();
         c.insert(repo("alpha")).unwrap();
         c.insert(repo("beta")).unwrap();
-        assert_eq!(c.search("gate", None).len(), 2);
-        assert_eq!(c.search("gate beta", Some(1))[0].line, Some(2));
+        assert_eq!(c.search("gate", None).unwrap().len(), 2);
+        assert_eq!(c.search("gate beta", Some(1)).unwrap()[0].line, Some(2));
         assert!(c.read(1, "../page.md").is_none());
         assert!(c.read(1, "Page.md").is_none());
         assert_eq!(c.read(1, "page.md").unwrap(), "First\nGate in beta");

@@ -5,10 +5,20 @@ use sha2::{Digest, Sha256};
 use std::{collections::HashSet, fs, io::Read, path::Path};
 use unicode_normalization::UnicodeNormalization;
 
+#[cfg(windows)]
+pub mod cache_path;
+
+#[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+pub mod cache_runtime;
+
+#[cfg(feature = "sqlite-index")]
+pub mod sqlite_index;
+
 mod review;
 pub use review::{explorer_html, graph_html, inspect, review_html};
 
 pub type Result<T> = std::result::Result<T, String>;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FILE_BYTES: usize = 512 * 1024;
 const TREE_BYTES: usize = 16 * 1024 * 1024;
 

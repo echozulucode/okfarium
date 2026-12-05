@@ -41,3 +41,21 @@ Feature: Access bundles from an assistant
     When the client sends an invalid tool request
     Then the client receives a tool error
     And the session remains usable
+
+  Scenario: Reuse knowledge across active sessions
+    Given several assistant sessions select the same local bundle
+    When those sessions request knowledge from that bundle together
+    Then their answers use the same complete snapshot
+    And opening additional sessions does not repeat the initial indexing work
+
+  Scenario: Keep published knowledge available through a failed refresh
+    Given a local bundle has a readable snapshot
+    When refreshing the bundle is interrupted
+    Then the client can still read the previous snapshot
+    And the unfinished snapshot is not offered as current
+
+  Scenario: Connect before reading source content
+    Given a local bundle has not been indexed
+    When the assistant connects and discovers the bundle
+    Then the connection and discovery succeed
+    And discovery does not build the bundle index

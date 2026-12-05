@@ -14,10 +14,12 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [features]
-default = ["cli"]
+sqlite-index = ["dep:rusqlite", "dep:windows-sys", "dep:libc"]
+default = ["cli", "sqlite-index"]
 cli = ["dep:rmcp", "dep:tokio"]
 
 [dependencies]
+rusqlite = { version = "=0.40.2", features = ["bundled"], optional = true }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 percent-encoding = "2.3"
@@ -30,3 +32,10 @@ serde_yaml_ng = "=0.10.0"
 sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"], optional = true }
 unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+dirs = "=7.0.0"
+windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }

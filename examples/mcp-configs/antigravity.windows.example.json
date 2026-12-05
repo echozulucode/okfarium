@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "okfarium": {
+      "command": "C:/Users/YOUR-NAME/AppData/Local/OKFarium/okfarium.exe",
+      "args": [
+        "mcp",
+        "--bundle",
+        "C:/Knowledge/bench-notes"
+      ]
+    }
+  }
+}

@@ -16,7 +16,7 @@ function run(cmd,args,{cwd=tmpdir(),env=process.env}={}){
  assert.notEqual(r.status,null,r.stderr);
  return {status:r.status,stdout:r.stdout,stderr:r.stderr};
 }
-const execute=args=>run(native,args);
+const execute=args=>run(native,args,{env:{...process.env,OKFARIUM_NO_INDEX:'1'}});
 const old=args=>run(process.execPath,[legacy,...args]);
 const open=r=>JSON.parse(r.stdout);
 const fixtures=[
@@ -79,7 +79,7 @@ test('native CLI reads and searches from an unrelated working directory',()=>{
  assert.match(execute(['validate',demo,'--format','explore']).stdout,/Bundle Explorer/);
 });
 test('native MCP supports real stdio, typed arguments, bounded resources and CLI parity',async()=>{
- const env={...process.env};for(const k of Object.keys(env))if(k.toLowerCase()==='path')delete env[k];
+ const env={...process.env,OKFARIUM_NO_INDEX:"1"};for(const k of Object.keys(env))if(k.toLowerCase()==='path')delete env[k];
  if(process.platform==='win32')env.PATH=join(process.env.SystemRoot,'System32');
  const t=new StdioClientTransport({command:native,args:['mcp','--bundle',demo],cwd:tmpdir(),env,stderr:'pipe'});
  const c=new Client({name:'native-parity',version:'1.0.0'});

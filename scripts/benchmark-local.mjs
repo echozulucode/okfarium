@@ -52,7 +52,7 @@ async function run(root, n, fixture, repeats) {
     fixtureSha256:hash.digest('hex'),coldValidate:{status:'timeout',completed:cold.length,
       attempted:cold.length+1,timeoutMs:30000},warmMcp:{status:'not-run-after-cold-timeout'}};
   const client = new Client({name:'OKFarium benchmark',version:'1.0.0'});
-  const transport = new StdioClientTransport({command:exe,args:['mcp','--bundle',dir],cwd:tmpdir(),stderr:'pipe'});
+  const transport = new StdioClientTransport({command:exe,args:['mcp','--bundle',dir],cwd:tmpdir(),env:{OKFARIUM_INDEX_HOME:join(root,'isolated index'),OKFARIUM_NO_INDEX:'0'},stderr:'pipe'});
   const warm = {};
   try{
     await client.connect(transport);

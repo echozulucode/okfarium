@@ -3,3 +3,11 @@
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.
 
 Next: OKF-1.2, with explicitly pinned CLI/MCP review inputs and a separate policy verdict. Qualify resource retrieval through a named real client as part of the remaining OKF-1.3 work. Then migrate a synthetic 0.2 bundle to 0.3 without writing its source; include unchanged concept text plus changed cited asset bytes.
+
+## Shared SQLite release gate
+
+[OKF-1.4: Shared local SQLite index](sqlite-index-plan.md) is required before official release. The baseline and development-host storage spike are recorded. The opt-in store and one-build tests are in place. OKF-1.4.3 wires the three surfaces together. Next is OKF-1.4.4: refresh evidence, recovery and parity; keep aligning generation and review contracts with OKF-1.2. Perform the remaining OKF-1.3 packaging and named-client qualification on the indexed candidate. The current candidate remains useful for protocol testing. Migration can follow this release.
+
+## Native installer handoff
+
+The [desktop installer guide](desktop-installers.md) covers Windows x64 NSIS and Ubuntu 24.04 amd64 DEB. Keep the existing Windows portable workflow and Linux headless container separate. For OKF-1.4.5, check the exact recipients' artifacts on clean Windows and Ubuntu, including package contents, shortcuts, uninstall, rollback, CLI and stdio graph read. Verify offline Windows setup on a machine without WebView2. Retain checksums and record the build source; signing and release publication remain separate.

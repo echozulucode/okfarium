@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "category": "Utility",
+    "shortDescription": "Browse and validate Open Knowledge Format bundles",
+    "linux": {
+      "deb": {
+        "depends": ["xdg-utils"],
+        "section": "utils",
+        "priority": "optional"
+      }
+    }
+  }
+}

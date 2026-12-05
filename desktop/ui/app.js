@@ -5,6 +5,7 @@ function invoke(command,input){return window.__TAURI__.core.invoke(command,input
 const repos=new Map();
 let repoId=null,request=0,readRequest=0,debounce=0,graphRequest=0,current=null, currentBody='', view='library';
 let panels={bundles:true};
+let refreshing=false,unavailable=[];
 let graphRepoId=null, shownGraph=null, savedGraph=null;
 const graphCache=new Map();
 
@@ -30,9 +31,25 @@ function nav(){
   return b;
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
- for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+ for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+ let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=refreshing;
+ for(const path of unavailable){
+  const item=put('div','',f,'unavailable-bundle');
+  const parts=path.split(/[\\/]/).filter(Boolean);
+  const text=put('span',parts.at(-1)||path,item,'repo-name');text.title=path;
+  put('small','Folder unavailable',item);
+  const button=put('button','Forget',item);
+  button.setAttribute('aria-label','Forget unavailable bundle '+text.textContent);
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{await invoke('forget_unavailable',{path});unavailable=unavailable.filter(p=>p!==path);nav();status('Bundle forgotten. Its files were not changed.');}
+   catch(err){status(String(err),true);button.disabled=false;}
+  };
+ }
  n.replaceChildren(f);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
+ $('refreshBundle').hidden=repoId===null;
+ $('refreshBundle').disabled=refreshing;
 }
 function empty(host,icon,title,description){const cell=put('div','',host,'empty-state');put('span',icon,cell,'empty-glyph').setAttribute('aria-hidden','true');put('h2',title,cell);put('p',description,cell);return cell}
 async function find(){
@@ -92,11 +109,39 @@ $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle f
   graphRequest++;if(shownGraph===r.id)shownGraph=null;repoId=r.id;graphRepoId=r.id;
   trail.length=0;
   if(current?.repo_id===r.id){current=null;currentBody=''}
+  unavailable=unavailable.filter(path=>path!==r.root);
   show('library');syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'');await find();
  }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
+$('refreshBundle').onclick=async()=>{
+ const id=repoId;if(id===null||refreshing)return;
+ refreshing=true;nav();status('Checking the source bundle for changes…');
+ try{
+  const r=await invoke('refresh_bundle',{repoId:id});
+  readRequest++;request++;graphRequest++;repos.set(r.id,r);bundleIndexes.delete(r.id);graphCache.delete(r.id);
+  if(shownGraph===r.id)shownGraph=null;
+  if(current?.repo_id===r.id){current=null;currentBody='';trail.length=0;if(view==='reader')show('library')}
+  syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'Bundle refreshed.');
+  if(view==='graph')await openGraphView();else await find();
+ }catch(err){status('Refresh failed. Previous bundle view kept. '+String(err),true)}
+ finally{refreshing=false;nav()}
+};
+$('forgetBundle').onclick=async()=>{
+ const id=repoId;if(id===null||refreshing)return;
+ $('forgetBundle').disabled=true;
+ try{
+  await invoke('forget_repo',{repoId:id});
+  repos.delete(id);bundleIndexes.delete(id);graphCache.delete(id);
+  readRequest++;graphRequest++;
+  if(graphRepoId===id)graphRepoId=null;
+  if(shownGraph===id)shownGraph=null;
+  if(current?.repo_id===id){current=null;currentBody='';}
+  trail.length=0;repoId=null;show('library');syncReaderControls();nav();
+  status('Bundle forgotten. Its files were not changed.');await find();
+ }catch(err){status(String(err),true)}finally{$('forgetBundle').disabled=false}
+};
 $('query').oninput=()=>{show('library');request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
 $('library').onclick=()=>show('library');$('graph').onclick=()=>{show('graph');void openGraphView()};
-$('showBundles').onclick=()=>{panels.bundles=!panels.bundles;applyPanels()};
+$('showBundles').onclick=()=>{panels.bundles=!panels.bundles;savePreference(panelSetting,panels.bundles);applyPanels()};
 $('showReader').onclick=()=>{if(current)void open(current)};
 $('backArticle').onclick=()=>void goBackArticle();
 $('backToBrowse').onclick=()=>{
@@ -104,8 +149,58 @@ $('backToBrowse').onclick=()=>{
 };
 
 $('previewMode').onclick=()=>readMode(false);$('sourceMode').onclick=()=>readMode(true);
-$('density').oninput=e=>document.documentElement.style.setProperty('--cell',e.currentTarget.value+'px');
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
+const panelSetting='okfarium.layout.bundles';
+const densitySetting='okfarium.layout.card-size';
+function preference(key){try{return localStorage.getItem(key)}catch{return null}}
+function savePreference(key,value){try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,String(value))}catch{}}
+function setCardSize(size){
+ $('density').value=String(size);
+ document.documentElement.style.setProperty('--cell',$('density').value+'px');
+}
+function setupStatus(info='',error=false){
+ const out=$('setupStatus');out.textContent=info;out.hidden=!info;out.classList.toggle('setup-error',error);
+}
+async function showSetup(){
+ const dialog=$('setupDialog');
+ if(dialog.open)return;
+ for(const id of ['openQuickStart','openMcpExamples'])$(id).disabled=true;
+ for(const id of ['desktopVersion','toolsVersion','setupCacheMode','setupCachePath','setupCacheError'])$(id).textContent='';
+ $('setupCacheError').hidden=true;$('setupAvailability').hidden=true;
+ setupStatus('Loading setup information.');
+ dialog.showModal();
+ try{
+  const info=await invoke('get_setup_info');
+  if(!dialog.open)return;
+  $('desktopVersion').textContent=info.desktopVersion;
+  $('toolsVersion').textContent=info.toolsVersion;
+  $('setupCacheMode').textContent=info.cacheMode;
+  $('setupCachePath').textContent=info.cachePath??'';
+  $('setupCacheError').textContent=info.cacheError??'';
+  $('setupCacheError').hidden=!info.cacheError;
+  $('openQuickStart').disabled=!info.quickStartAvailable;
+  $('openMcpExamples').disabled=!info.examplesAvailable;
+  $('setupAvailability').hidden=info.quickStartAvailable&&info.examplesAvailable;
+  setupStatus();
+ }catch(err){if(dialog.open)setupStatus(String(err),true)}
+}
+async function openSetupDocument(document, id){
+ const button=$(id);
+ button.disabled=true;
+ try{await invoke('open_setup_document',{document});setupStatus('')}
+ catch(err){setupStatus(String(err),true)}
+ finally{button.disabled=false}
+}
+$('showSetup').onclick=()=>void showSetup();
+$('setupDialog').addEventListener('close',()=>$('showSetup').focus());
+$('openQuickStart').onclick=()=>void openSetupDocument('quickStart','openQuickStart');
+$('openMcpExamples').onclick=()=>void openSetupDocument('mcpExamples','openMcpExamples');
+$('resetLayout').onclick=()=>{
+ panels.bundles=true;applyPanels();setCardSize(190);
+ savePreference(panelSetting,null);savePreference(densitySetting,null);
+ setupStatus('Default layout restored.');
+};
+$('density').oninput=e=>{setCardSize(e.currentTarget.value);savePreference(densitySetting,$('density').value)};
+document.addEventListener('keydown',e=>{if(e.target.closest?.('#setupDialog'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
 function syncGraphChoices(){
  const choice=$('graphRepo'), fragment=document.createDocumentFragment();
  for(const r of repos.values())fragment.append(new Option(r.name,String(r.id)));
@@ -174,5 +269,13 @@ window.addEventListener('message',async event=>{
    await open({repo_id:id,repo:repos.get(id).name,path,title:page.title});
  }catch(err){status(String(err),true)}
 });
+panels.bundles=preference(panelSetting)!=='false';
+const savedDensity=Number(preference(densitySetting));
+setCardSize(savedDensity>=145&&savedDensity<=280?savedDensity:190);
 show('library');applyPanels();nav();syncReaderControls();
-invoke('list_bundles').then(items=>{for(const r of items)if(!repos.has(r.id))repos.set(r.id,r);nav();return find()}).catch(err=>{status(String(err),true);return find()});
+$('add').disabled=true;
+invoke('restore_saved_bundles').then(async report=>{
+ unavailable=report.unavailable;
+ for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);
+ nav();if(report.warning)status(report.warning,true);return find();
+}).catch(err=>{status(String(err),true);return find()}).finally(()=>{$('add').disabled=false});

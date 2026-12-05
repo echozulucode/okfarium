@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "active": true,
+    "publisher": "EchoZed Labs",
+    "license": "Apache-2.0",
+    "externalBin": ["binaries/okfarium"],
+    "resources": {
+      "../../dist/help/": "help/",
+      "../../LICENSE": "licenses/LICENSE.txt",
+      "../../NOTICE": "licenses/NOTICE.txt",
+      "../../dist/THIRD_PARTY_LICENSES.txt": "licenses/javascript-build-and-webview.txt",
+      "binaries/rust-dependency-notices.txt": "licenses/rust-dependency-notices.txt",
+      "../../docs/source-provenance.md": "licenses/SOURCE-PROVENANCE.md"
+    }
+  }
+}

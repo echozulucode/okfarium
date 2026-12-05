@@ -57,7 +57,7 @@ assert.deepEqual((await readdir(join(extracted,'tools'))).sort(),['okfarium.exe'
 const env={...process.env, OKFARIUM_EXTRACTED_RELEASE:extracted,
  OKFARIUM_NATIVE_EXE:join(extracted,'tools','okfarium.exe'),
  OKFARIUM_NATIVE_DEMO:join(extracted,'examples','bench-notes')};
-execFileSync(process.execPath,['--test','tests/native-parity.test.mjs'],{stdio:'inherit',env});
+execFileSync(process.execPath,['--test','tests/native-parity.test.mjs','tests/native-index.test.mjs'],{stdio:'inherit',env});
 execFileSync(process.execPath,['tests/desktop.mjs'],{stdio:'inherit',env});
 const sha=createHash('sha256');for await(const c of createReadStream(zip))sha.update(c);
 const output=resolve('dist/releases');await mkdir(output,{recursive:true});

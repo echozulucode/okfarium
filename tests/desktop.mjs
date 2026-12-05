@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {copyFile,mkdtemp,mkdir,writeFile} from 'node:fs/promises';
+import {copyFile,mkdtemp,mkdir,writeFile,cp,appendFile} from 'node:fs/promises';
 import {spawn,execFileSync} from 'node:child_process';
 import net from 'node:net';
 
 const home=await mkdtemp(join(tmpdir(),'okfarium native QA '));
 const candidate=process.env.OKFARIUM_EXTRACTED_RELEASE;
-const appDir=join(home,'staged app'),demo=resolve(candidate??'.','examples/bench-notes');
+const help=process.env.OKFARIUM_INSTALLED_HELP;
+const appDir=join(home,'staged app'),demo=join(home,'fictional bundle');
+await cp(resolve(candidate??'.','examples/bench-notes'),demo,{recursive:true});
 await mkdir(appDir);
+if(help)await cp(resolve(help),join(appDir,'help'),{recursive:true});
 const binary='okfarium-desktop.exe';
 const consoleBinary='okfarium.exe';
 await copyFile(resolve(candidate?join(candidate,'desktop'):'desktop/src-tauri/target/debug',binary),join(appDir,binary));
@@ -18,10 +21,11 @@ const staging=await net.createServer().listen(0,'127.0.0.1');
 await new Promise(r=>staging.listening?r():staging.once('listening',r));
 const port=staging.address().port;
 await new Promise((r,reject)=>staging.close(error=>error?reject(error):r()));
-const env={...process.env,WEBVIEW2_USER_DATA_FOLDER:join(home,'webview'),
+const env={...process.env,OKFARIUM_CONFIG_HOME:join(home,'isolated settings'),OKFARIUM_INDEX_HOME:join(home,'isolated index'),OKFARIUM_NO_INDEX:'0',WEBVIEW2_USER_DATA_FOLDER:join(home,'webview'),
  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking'};
 for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];
 env.PATH=join(process.env.SystemRoot,'System32');
+const indexedCli=JSON.parse(execFileSync(join(appDir,consoleBinary),['search',demo,'Cold Start'],{cwd:home,encoding:'utf8',env}));
 const g=JSON.parse(execFileSync(join(appDir,consoleBinary),['graph',demo],{cwd:home,encoding:'utf8',env}));
 const nav=join(home,'Navigation Notes');await mkdir(nav);await writeFile(join(nav,'index.md'),'# Navigation Notes\n');
 const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',demo,'--open-bundle',nav],{cwd:home,env,stdio:'ignore',windowsHide:true});
@@ -41,6 +45,35 @@ try{
  assert.equal(await p.title(),'OKF-arium');
  assert.equal(await p.locator('.wordmark').getAttribute('aria-label'),'OKF-arium');
  assert.equal(await p.locator('.wordmark').textContent(),'OKF·arium');
+ const setupButton=p.getByRole('button',{name:'About & Setup',exact:true});
+ await setupButton.click();
+ const setup=p.getByRole('dialog',{name:'About & Setup'});
+ await setup.waitFor();
+ assert.match(await setup.locator('#desktopVersion').textContent(),/^\d+\.\d+\.\d+/);
+ assert.equal(await setup.locator('#toolsVersion').textContent(),execFileSync(join(appDir,consoleBinary),['--version'],{cwd:home,encoding:'utf8',env}).trim());
+ assert.equal(await setup.locator('#setupCacheMode').textContent(),'Shared local index');
+ assert.equal(await setup.locator('#setupCachePath').textContent(),join(home,'isolated index'));
+ assert.equal(await setup.getByRole('button',{name:'Open getting started PDF'}).isEnabled(),Boolean(help));
+ assert.equal(await setup.getByRole('button',{name:'Open MCP examples'}).isEnabled(),Boolean(help));
+ const arbitraryPath=await p.evaluate(async()=>{
+  try{await window.__TAURI__.core.invoke('open_setup_document',{document:'../private.txt'});return false;}catch{return true;}
+ });
+ assert.equal(arbitraryPath,true);
+ await p.keyboard.press('Escape');
+ await setup.waitFor({state:'hidden'});
+ await p.getByRole('button',{name:'Bundles panel'}).click();
+ for(let i=0;i<3;i++)await p.locator('#density').press('ArrowRight');
+ assert.equal(await p.locator('#density').inputValue(),'235');
+ await p.reload();
+ assert.equal(await p.locator('#density').inputValue(),'235');
+ assert.equal(await p.getByRole('button',{name:'Bundles panel'}).getAttribute('aria-pressed'),'false');
+ await setupButton.click();
+ await setup.getByRole('button',{name:'Reset layout'}).click();
+ await p.keyboard.press('Escape');
+ await setup.waitFor({state:'hidden'});
+ assert.equal(await p.locator('#density').inputValue(),'190');
+ assert.equal(await p.getByRole('button',{name:'Bundles panel'}).getAttribute('aria-pressed'),'true');
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'showSetup');
  const colors=await p.locator('.wordmark').evaluate(el=>Array.from(el.children,e=>getComputedStyle(e).color));
  assert.notEqual(colors[0],colors[2]);
  if(process.env.OKFARIUM_CAPTURE_WORDMARK)await p.locator('.brand').screenshot({path:process.env.OKFARIUM_CAPTURE_WORDMARK});
@@ -58,6 +91,7 @@ try{
  assert.equal(await graph.locator('#nodes .n').count(),2);
  const liveGraph=await p.evaluate(()=>window.__TAURI__.core.invoke('build_bundle_graph',{repoId:0}));
  assert.equal(liveGraph.snapshot.digest,g.snapshot.digest);
+ assert.equal(liveGraph.snapshot.generation,indexedCli.snapshot.generation);
  assert.equal(await p.locator('#graphInfo').getAttribute('title'),null);
  assert.equal(await p.locator('footer').isVisible(),false);
  for(const name of ['Fit graph','Zoom in','Zoom out']){
@@ -162,5 +196,14 @@ try{
  await add.click();
  await p.getByText('Choose a folder with Markdown pages.',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
+ await p.getByRole('button',{name:'Library',exact:true}).click();
+ const scope = p.locator('#repos button').filter({hasText:'Bench Notes'}).first();
+ await scope.click();
+ await appendFile(join(demo,'concepts/cold-start.md'),'\n\nCalibration marker from the Desktop refresh test.\n');
+ await p.getByRole('button',{name:'Refresh selected bundle'}).click();
+ await p.locator('#state').filter({hasText:'Bundle refreshed.'}).waitFor();
+ const after=JSON.parse(execFileSync(join(appDir,consoleBinary),['get',demo,'concepts/cold-start.md'],{cwd:home,encoding:'utf8',env}));
+ assert.notEqual(after.snapshot.generation,indexedCli.snapshot.generation);
+ assert.match(after.content,/Calibration marker/);
  console.log('PASS: staged offline Windows app with no Node on PATH; Library, Reader, Graph controls, saved-graph selection, dialog outcome handling, and CLI/Desktop snapshot parity.');
 }finally{app.kill();if(browser)await browser.close().catch(()=>{});}

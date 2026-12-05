@@ -24,10 +24,34 @@ Feature: Local bundle library
     When the reader reopens that bundle
     Then the new content replaces the earlier captured copy
 
-  Scenario: Start a new Desktop session without remembered roots
-    Given the reader has opened a bundle in a previous session
-    When the reader restarts Desktop without a bundle
-    Then the previous bundle is not opened automatically
+  Scenario: Restore a manually added bundle
+    Given the reader used Add bundle to open Bench Notes
+    When the reader restarts Desktop without any startup folders
+    Then Bench Notes is restored in the library
+
+  Scenario: Keep the saved list across an application upgrade
+    Given Desktop remembers Bench Notes for this user
+    When the reader installs a newer Desktop version over the current one
+    Then Bench Notes is restored without adding the folder again
+
+  Scenario: Keep a disconnected bundle in the saved list
+    Given the reader added a bundle and later disconnected its drive
+    When Desktop starts while the folder is unavailable
+    Then it marks the saved folder unavailable
+    And it offers to forget the folder without changing its files
+    When the reader reconnects the drive and restarts Desktop
+    Then the saved bundle is restored
+
+  Scenario: Forget a bundle without changing its files
+    Given the reader added Bench Notes
+    When the reader forgets Bench Notes and restarts Desktop
+    Then Bench Notes is not opened automatically
+    And its original files are unchanged
+
+  Scenario: Open a folder only for this session
+    Given the reader opens a bundle using a command-line startup argument
+    When they restart Desktop without that argument
+    Then that bundle is not opened automatically
 
   Scenario: Focus the library on a selected bundle
     Given the library contains Bench Notes and Workshop Notes
