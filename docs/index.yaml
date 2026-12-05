@@ -1,0 +1,12 @@
+version: 1
+documents:
+  - path: plan.md
+    purpose: Active work sequence
+  - path: status.md
+    purpose: Candidate and current implementation status
+  - path: research.md
+    purpose: Benchmark evidence and public comparisons
+  - path: issues.yaml
+    purpose: Open issues and resolutions
+  - path: lessons.yaml
+    purpose: Durable engineering lessons

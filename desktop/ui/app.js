@@ -1,17 +1,18 @@
 // Adapted for OKFarium. Copyright 2026 EchoZed Labs.
 'use strict';
-const $=id=>document.getElementById(id), invoke=(command,input)=>window.__TAURI__.core.invoke(command,input);
+const $=id=>document.getElementById(id);
+function invoke(command,input){return window.__TAURI__.core.invoke(command,input)}
 const repos=new Map();
 let repoId=null,request=0,readRequest=0,debounce=0,graphRequest=0,current=null, currentBody='', view='library';
 let panels={bundles:true};
-let graphRepoId=null, shownGraph=null;
+let graphRepoId=null, shownGraph=null, savedGraph=null;
 const graphCache=new Map();
 
 const cardKey=e=>JSON.stringify([e.repo_id,e.path]);
 const labelType=path=>/(^|\/)index\.md$/i.test(path)?'Index':'Markdown';
 
 function put(tag,value,host,cls){const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=value;host.append(el);return el}
-function status(value,error=false){$('state').textContent=value;$('state').classList.toggle('error',error)}
+function status(value='',error=false){const state=$('state');state.textContent=value;state.classList.toggle('error',error);state.parentElement.hidden=!value}
 function show(which){if(which!==view&&which!=='reader')readRequest++;view=which;$('reader').hidden=which!=='reader';document.body.dataset.view=view;$('workspace').hidden=which!=='library';$('graphPane').hidden=which!=='graph';for(const key of ['library','graph'])$(key).setAttribute('aria-pressed',String(key===which));}
 function applyPanels(){
  for(const [key,id] of [['bundles','showBundles']]){
@@ -29,23 +30,22 @@ function nav(){
   return b;
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
- for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.skipped?' · '+r.skipped+' skipped':''));
+ for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.skipped?' · '+r.skipped+' entries could not be included':''));
  n.replaceChildren(f);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
- $('brandScope').textContent=repos.size?repos.size+(repos.size===1?' bundle':' bundles'):'Local library';
 }
 function empty(host,icon,title,description){const cell=put('div','',host,'empty-state');put('span',icon,cell,'empty-glyph').setAttribute('aria-hidden','true');put('h2',title,cell);put('p',description,cell);return cell}
 async function find(){
  const id=++request,query=$('query').value;
  try{
   const entries=await invoke('search',{query,repoId});if(id!==request)return;
-  $('resultsCount').textContent=entries.length===100?'First 100 results':entries.length+' results';
+  $('resultsCount').textContent=entries.length===100?'First 100 results':entries.length+(entries.length===1?' result':' results');
   const f=document.createDocumentFragment();
   if(!repos.size){const e=empty(f,'▤','No bundles yet','Add a local OKF bundle to browse and search its pages.');const b=put('button','Add your first bundle',e,'add');b.onclick=()=>$('add').click()}
   else if(!entries.length)empty(f,'⌕','No matching pages','Try another search or choose All bundles.');
   for(const e of entries){
    const b=put('button','',f,'card');b.dataset.key=cardKey(e);b.setAttribute('aria-pressed',String(current&&cardKey(current)===cardKey(e)||false));
-   const display=put('div','',b,'card-window');put('span',labelType(e.path)==='Index'?'IDX':'MD',display,'card-icon').setAttribute('aria-hidden','true');
+   const display=put('div','',b,'card-window');
    put('span',textMd(e.snippet)||e.path,display,'card-snippet');
    const meta=put('div','',b,'card-body');put('span',e.title,meta,'card-title');
    put('span',e.repo+' / '+e.path+(e.line?':'+e.line:''),meta,'card-path');
@@ -80,7 +80,7 @@ async function open(e, options={}){
   renderArticle(currentBody,e,index);source(currentBody,e);
   show('reader');syncReaderControls();readMode(options.restore?.source||false);
   $('referenceRail').scrollTop=0;$('references').scrollTop=0;
-  $('readTitle').focus({preventScroll:true});status('Ready');
+  $('readTitle').focus({preventScroll:true});status();
   if(options.restore)$('readerScroll').scrollTop=options.restore.scroll;
   if(options.anchor)jumpHeading(options.anchor);
   return true;
@@ -89,12 +89,12 @@ async function open(e, options={}){
 $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle folder.');
  try{const r=await invoke('add_repo');if(r){
   readRequest++;repos.set(r.id,r);bundleIndexes.delete(r.id);graphCache.delete(r.id);
-  if(shownGraph===r.id)shownGraph=null;repoId=r.id;
+  graphRequest++;if(shownGraph===r.id)shownGraph=null;repoId=r.id;graphRepoId=r.id;
   trail.length=0;
   if(current?.repo_id===r.id){current=null;currentBody=''}
-  show('library');syncReaderControls();nav();await find();
- }status('Ready')}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
-$('query').oninput=()=>{request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
+  show('library');syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'');await find();
+ }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
+$('query').oninput=()=>{show('library');request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
 $('library').onclick=()=>show('library');$('graph').onclick=()=>{show('graph');void openGraphView()};
 $('showBundles').onclick=()=>{panels.bundles=!panels.bundles;applyPanels()};
 $('showReader').onclick=()=>{if(current)void open(current)};
@@ -108,32 +108,36 @@ $('density').oninput=e=>document.documentElement.style.setProperty('--cell',e.cu
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
 function syncGraphChoices(){
  const choice=$('graphRepo'), fragment=document.createDocumentFragment();
- if(!repos.size){fragment.append(new Option('No bundles open',''));choice.disabled=true}
- else {for(const r of repos.values())fragment.append(new Option(r.name,String(r.id)));choice.disabled=false}
+ for(const r of repos.values())fragment.append(new Option(r.name,String(r.id)));
+ if(savedGraph)fragment.append(new Option('Saved: '+savedGraph.name,'import'));
+ if(!fragment.childNodes.length)fragment.append(new Option('No bundles open',''));
+ choice.disabled=!repos.size&&!savedGraph;
  choice.replaceChildren(fragment);
  if(graphRepoId!==null)choice.value=String(graphRepoId);
 }
 function renderGraph(data,label,localId=null){
  const frame=document.createElement('iframe');frame.title='Full Graph';frame.sandbox='allow-scripts';frame.src='graph.html';
  frame.onload=()=>frame.contentWindow.postMessage({type:'okfarium-graph-projection',data,allowOpen:localId!==null},'*');$('graphHost').replaceChildren(frame);
- const warning=data.conformant===false?' · Best effort, not validated':'';
- $('graphInfo').textContent=label+' · '+data.name+warning;
- const digest=data.snapshot?.digest;
- $('graphInfo').title=digest?'Snapshot SHA-256: '+digest:'';
+ const warnings=[];
+ if(data.capture?.status==='incomplete')warnings.push('Some bundle items were not included.');
+ else if(data.conformant===false)warnings.push('Bundle checks did not pass.');
+ if(data.omittedOccurrences>0)warnings.push('Some links were omitted.');
+ $('graphInfo').textContent=[label,...warnings].filter(Boolean).join(' · ');
 }
 function graphMessage(title,description){shownGraph=null;const h=$('graphHost');h.replaceChildren();empty(h,'◇',title,description)}
 async function openGraphView(){
- const next=repoId??graphRepoId??repos.keys().next().value??null;
+ const next=graphRepoId??repoId??repos.keys().next().value??null;
  graphRepoId=next;syncGraphChoices();
- if(next===null){if(shownGraph!=='import'){graphMessage('No bundle open','Add a bundle to generate its graph automatically.');$('graphInfo').textContent='Graphs are built from the same snapshot as the library.'}return;}
+ if(next===null){graphMessage('No bundle open','Add a bundle or open a saved graph.');$('graphInfo').textContent='';return;}
+ if(next==='import'){if(shownGraph!=='import')showSavedGraph();return;}
  if(shownGraph===next)return;
  await showBundleGraph(next);
 }
 async function showBundleGraph(id){
  const token=++graphRequest;
  graphRepoId=id;$('graphRepo').value=String(id);
- $('graphInfo').textContent='Building graph…';$('graphInfo').title='';
- graphMessage('Building graph…','Reading relationships from the open bundle snapshot.');
+ $('graphInfo').textContent='';
+ graphMessage('Building graph','Finding relationships between pages…');
  try{
   if(!graphCache.has(id)){
    const pending=invoke('build_bundle_graph',{repoId:id});
@@ -142,18 +146,21 @@ async function showBundleGraph(id){
   }
   const data=await graphCache.get(id);
   if(token!==graphRequest)return;
-  renderGraph(data,'Open bundle snapshot',id);shownGraph=id;
+  renderGraph(data,'',id);shownGraph=id;
  }catch(err){
   if(token!==graphRequest)return;
-  graphMessage('Could not build graph',String(err));$('graphInfo').textContent='Graph unavailable';
+  graphMessage('Could not build graph',String(err));$('graphInfo').textContent='';
  }
 }
-$('graphRepo').onchange=e=>{if(e.target.value!=='')void showBundleGraph(Number(e.target.value))};
+function showSavedGraph(){
+ graphRequest++;graphRepoId='import';syncGraphChoices();renderGraph(savedGraph,'Saved graph');shownGraph='import';
+}
+$('graphRepo').onchange=e=>{const value=e.target.value;if(value==='import')showSavedGraph();else if(value!=='')void showBundleGraph(Number(value));};
 $('import').onclick=async()=>{
  $('import').disabled=true;
  const prior=graphRequest;
  try{const data=await invoke('load_graph');if(!data||prior!==graphRequest)return;
-  graphRequest++;renderGraph(data,'Imported snapshot');shownGraph='import';
+  savedGraph=data;showSavedGraph();
  }catch(err){$('graphInfo').textContent=String(err)}finally{$('import').disabled=false}
 };
 window.addEventListener('message',async event=>{

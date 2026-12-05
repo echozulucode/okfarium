@@ -1,0 +1,19 @@
+issues:
+  - id: OKF-I001
+    title: Incomplete Markdown capture could pass review
+    observed: RC4 passed a capture containing three of four Markdown files without reporting the skipped file.
+    expected: Report omissions and withhold a conformance verdict for an incomplete local capture.
+    trace_link: ../tests/native-mcp-contract.test.mjs
+    status: resolved
+    next_action: Extend capture scope explicitly when adding migration asset evidence.
+    history:
+      - 2026-12-05: Reproduced on RC4; added CLI/MCP coverage and propagated the capture receipt to Desktop.
+  - id: OKF-I002
+    title: Graph retrieval not qualified with an ordinary MCP client
+    observed: Direct SDK resource reads pass; discovery through a named real client is unverified.
+    expected: The packaged client configuration retrieves the graph or provides a documented fallback.
+    trace_link: cli-mcp-quality-roadmap.md
+    status: open
+    next_action: Run isolated real-client smoke using the fictional example in OKF-1.3.
+    history:
+      - 2026-12-05: Kept separate from protocol harness results.

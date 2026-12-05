@@ -14,7 +14,7 @@ pub struct Repo {
     root: PathBuf,
     name: String,
     docs: Vec<Doc>,
-    skipped: usize,
+    capture: Option<okfarium_core::CaptureReceipt>,
 }
 struct Doc {
     path: String,
@@ -67,8 +67,8 @@ fn preview_line(body: &str) -> Option<&str> {
 
 pub fn scan(input: &Path) -> Result<Repo, String> {
     let root = input.canonicalize().map_err(|e| e.to_string())?;
-    let (snapshot, skipped) =
-        okfarium_core::Input::capture_with_skipped(&root, okfarium_core::today())?;
+    let snapshot = okfarium_core::Input::capture(&root, okfarium_core::today())?;
+    let capture = snapshot.capture;
     let mut docs = snapshot
         .files
         .into_iter()
@@ -87,14 +87,18 @@ pub fn scan(input: &Path) -> Result<Repo, String> {
     let name = docs
         .iter()
         .find(|d| d.path == "index.md")
-        .ok_or("No readable root index.md")?
-        .title
-        .clone();
+        .map(|doc| doc.title.clone())
+        .unwrap_or_else(|| {
+            root.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Local bundle")
+                .to_owned()
+        });
     Ok(Repo {
         root,
         name,
         docs,
-        skipped,
+        capture,
     })
 }
 #[derive(Default)]
@@ -111,7 +115,7 @@ impl Catalog {
                 name: r.name.clone(),
                 root: r.root.to_string_lossy().into_owned(),
                 count: r.docs.len(),
-                skipped: r.skipped,
+                skipped: r.capture.as_ref().map_or(0, |r| r.omitted_count),
             })
             .collect()
     }
@@ -122,7 +126,7 @@ impl Catalog {
             None => self.repos.len(),
         };
         if id == 8 {
-            return Err("This pilot supports eight bundles per session.".into());
+            return Err("You can open up to eight bundles in one session.".into());
         }
         let info = RepoInfo {
             id,
@@ -133,7 +137,7 @@ impl Catalog {
                 .trim_start_matches(r"\\?\")
                 .to_string(),
             count: r.docs.len(),
-            skipped: r.skipped,
+            skipped: r.capture.as_ref().map_or(0, |r| r.omitted_count),
         };
         if id == self.repos.len() {
             self.repos.push(r)
@@ -251,17 +255,30 @@ impl Catalog {
         serde_json::to_value(entries).map_err(|e| e.to_string())
     }
 
-    pub fn graph_snapshot(&self, id: usize) -> Result<Value, String> {
+    pub fn graph_snapshot(&self, id: usize) -> Result<okfarium_core::Input, String> {
         let repo = self
             .repos
             .get(id)
             .ok_or("Bundle not open in this session")?;
         if repo.docs.len() > 600 {
-            return Err("This bundle exceeds the 600-page desktop graph limit.".into());
+            return Err("This graph is too large for Desktop. You can still browse and read its pages.".into());
         }
-        Ok(
-            serde_json::json!({"files":repo.docs.iter().map(|d|serde_json::json!({"path":d.path,"content":d.body})).collect::<Vec<_>>(),"limit":1000}),
-        )
+        Ok(okfarium_core::Input {
+            files: repo
+                .docs
+                .iter()
+                .map(|d| okfarium_core::File {
+                    path: d.path.clone(),
+                    content: d.body.clone(),
+                })
+                .collect(),
+            as_of: okfarium_core::today(),
+            declared_revision: None,
+            expected_snapshot: None,
+            offset: None,
+            limit: Some(1000),
+            capture: repo.capture.clone(),
+        })
     }
     pub fn read(&self, id: usize, path: &str) -> Option<String> {
         let docs = &self.repos.get(id)?.docs;
@@ -280,7 +297,7 @@ pub fn validate_graph(d: Value) -> Result<Value, String> {
         || !has_str(&d, "name")
         || !has_str(&d, "provenance")
     {
-        return Err("Choose a version 1 OKFarium graph JSON export.".into());
+        return Err("Choose a graph exported by a compatible version of OKFarium.".into());
     }
     let pages = d["pages"].as_array().ok_or("Missing graph pages")?;
     let links = d["links"].as_array().ok_or("Missing graph links")?;
@@ -300,7 +317,7 @@ pub fn validate_graph(d: Value) -> Result<Value, String> {
                 && e["line"].as_u64().is_some()
         })
     {
-        return Err("Graph is too large for the pilot or its data is not supported.".into());
+        return Err("This saved graph is too large or has an unsupported format.".into());
     }
     Ok(d)
 }
@@ -319,7 +336,7 @@ mod tests {
                 body: format!("First\nGate in {name}"),
                 search: format!("first\ngate in {name}"),
             }],
-            skipped: 0,
+            capture: None,
         };
         let mut c = Catalog::default();
         c.insert(repo("alpha")).unwrap();

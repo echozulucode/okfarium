@@ -164,9 +164,9 @@ function jumpHeading(anchor){
  destination.tabIndex=-1;destination.focus({preventScroll:true});destination.scrollIntoView({block:'start'});
 }
 function syncReaderControls(){
- byId('showReader').disabled=!current;
+ byId('showReader').hidden=!current;
  byId('backArticle').hidden=!trail.length;
- byId('backToBrowse').textContent=readerOrigin==='graph'?'Back to graph':'Back to library';
+ byId('backToBrowse').querySelector('.action-label').textContent=readerOrigin==='graph'?'Back to graph':'Back to library';
 }
 async function goBackArticle(){
  const previous=trail.at(-1);if(!previous)return;

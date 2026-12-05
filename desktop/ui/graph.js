@@ -60,7 +60,6 @@ function bakeLinks(filter){
  ink.clearRect(bounds.l,bounds.t,rw+1,rh+1);ink.lineWidth=1.05;
  let count=0;
  for(const e of edges){if(filter&&e.kind!==filter)continue;ink.globalAlpha=e.a.group===e.b.group?.32:.20;ink.strokeStyle=edgeColor(e);ink.stroke(e.inkPath);count++;}
- raster.dataset.drawn=String(count);
  return count;
 }
 for(const p of concept){const g=el('g',$('nodes'),{class:'n',role:'button',tabindex:'0','aria-label':p.title,transform:'translate('+p.x+' '+p.y+')'});p.dom=g;
@@ -89,9 +88,9 @@ function drawLabels(){
 function paint(force=false){
  const select=hover||active,filter=$('filter').value, changed=shownFilter!==filter;
  if(changed||force){shownFilter=filter;const visible=bakeLinks(filter);
- $('count').textContent=concept.length+' concepts · '+visible+' links';$('count').title=raw.length+' Markdown link occurrences · OKF '+(d.version||'undeclared');
+ $('count').textContent=concept.length+(concept.length===1?' concept':' concepts')+' · '+visible+(visible===1?' link':' links');
  }
- $('clear').hidden=!active;
+ $('clear').hidden=!active&&!$('search').value.trim();
  if(!force&&!changed&&select===priorChoice)return;
  const layer=$('highlight'), next=document.createDocumentFragment();
  for(const p of priorNear)p.dom.classList.remove('near');if(priorChoice)priorChoice.dom.classList.remove('on');
@@ -109,12 +108,12 @@ function paint(force=false){
 function pick(p,zoomIn){active=p;hover=null;tooltip(null);$('search').value='';match=[];setInspector(true);if(zoomIn)center(p.x,p.y,Math.max(scale,fitScale*2.5));panel();paint()}
 function panel(){
  const h=$('inspector');h.replaceChildren();const filter=$('filter').value;
- if($('search').value.trim()){ui('h2',match.length+' matching concepts',h);for(const p of match.slice(0,50))btn(p.title,h,()=>pick(p,true));if(match.length>50)ui('p','Refine your search to see remaining matches.',h,'muted');return;}
+ if($('search').value.trim()){ui('h2',match.length+(match.length===1?' matching concept':' matching concepts'),h);for(const p of match.slice(0,50))btn(p.title,h,()=>pick(p,true));if(match.length>50)ui('p','Refine your search to see remaining matches.',h,'muted');return;}
  if(active){
   ui('h2',active.title,h);ui('p',active.path,h,'muted');
   if(event.data.allowOpen===true)btn('Read article',h,()=>window.parent.postMessage({type:'okf-open-article',path:active.path},'*'));
   const rel=active.edges.filter(e=>!filter||e.kind===filter);
-  ui('h3',rel.length+' links in this view',h);
+  ui('h3',rel.length+(rel.length===1?' link':' links')+' in this view',h);
   for(const other of [...new Set(rel.map(e=>e.a===active?e.b:e.a))].sort((a,b)=>a.title.localeCompare(b.title))){const section=ui('details','',h);ui('summary',other.title,section);if(other!==active)btn('Center on concept',section,()=>pick(other,true));
    for(const e of rel.filter(e=>e.a===other||e.b===other))for(const o of e.occ)ui('div',(e.a===active?'Outgoing':'Incoming')+' '+e.kind+' · '+o.from+':'+o.line+'\n'+o.excerpt,section,'receipt');
   }return;
@@ -123,13 +122,19 @@ function panel(){
  ui('p',groups.length?'Every concept stays on the canvas. Colors follow folders. Hover a node to trace its links, or click to inspect the source lines. Node size reflects link count.':'This snapshot has no concept pages to draw.',h,'muted');
  for(const g of groups){const b=btn('',h,()=>center(g.x,g.y,Math.max(fitScale,Math.min((plot.clientWidth-75),(plot.clientHeight-90))/(g.radius*2+36))),'topic');const dot=ui('span','',b,'dot');dot.style.background=g.color;ui('span',name(g.key),b);ui('span',String(g.nodes.length),b,'num');}
  if(!groups.length)for(const p of d.pages.filter(p=>p.kind==='index'))ui('p',p.title+' · '+p.path,h,'muted');
- ui('p',d.provenance,h,'muted');ui('p','Repeated occurrences of the same directed, typed link share a stroke. Index navigation is not drawn as a concept link.',h,'muted');
+
 }
-$('heading').textContent=d.name+' · Full Graph';
+$('heading').textContent=d.name;
+if(!concept.length){
+ for(const id of ['search','fit','plus','minus','filter','route','status'])$(id).hidden=true;
+ $('emptyGraph').hidden=false;
+}else if(!edges.length){
+ $('filter').hidden=true;$('route').hidden=true;
+}else if($('filter').options.length<3){$('filter').hidden=true;}
 $('fit').onclick=fit;$('plus').onclick=()=>zoom(1.3);$('minus').onclick=()=>zoom(1/1.3);$('filter').onchange=()=>{panel();paint()};
-$('route').onclick=()=>{route=!route;$('route').textContent=route?'Routed':'Straight';$('route').setAttribute('aria-pressed',String(route));for(const e of edges){e.routePath=path(e);e.inkPath=new Path2D(e.routePath)}paint(true);};$('inspect').onclick=()=>setInspector(!$('main').classList.contains('open'));
-$('clear').onclick=()=>{active=null;hover=null;panel();paint()};
-$('search').oninput=()=>{const q=$('search').value.trim().toLowerCase();if(q)setInspector(true);match=q?concept.filter(p=>(p.title+' '+p.path).toLowerCase().includes(q)):[];panel()};
+$('route').onclick=()=>{route=!route;$('route').setAttribute('aria-pressed',String(route));for(const e of edges){e.routePath=path(e);e.inkPath=new Path2D(e.routePath)}paint(true);};$('inspect').onclick=()=>setInspector(!$('main').classList.contains('open'));
+$('clear').onclick=()=>{active=null;hover=null;match=[];$('search').value='';panel();paint();$('search').focus()};
+$('search').oninput=()=>{const q=$('search').value.trim().toLowerCase();if(q)setInspector(true);match=q?concept.filter(p=>(p.title+' '+p.path).toLowerCase().includes(q)):[];panel();paint()};
 $('search').onkeydown=e=>{if(e.key==='Enter'&&match.length)pick(match[0],true)};
 plot.onwheel=e=>{e.preventDefault();const r=plot.getBoundingClientRect();zoom(Math.exp(bound(-e.deltaY*.0015,-.45,.45)),e.clientX-r.left,e.clientY-r.top)};
 plot.onpointerdown=e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,tx,ty,moved:false,id:e.pointerId}};

@@ -14,6 +14,7 @@ fn snapshot(rows: &[(&str, &str)]) -> Input {
         expected_snapshot: None,
         offset: None,
         limit: None,
+        capture: None,
     }
 }
 

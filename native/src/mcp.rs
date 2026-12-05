@@ -93,6 +93,7 @@ impl Host {
                 .map(|(id, input)| {
                     let mut s = input.snapshot();
                     s["id"] = json!(id);
+                    s["capture"] = input.capture_receipt();
                     s
                 })
                 .collect::<Vec<_>>();
@@ -166,7 +167,7 @@ impl Host {
                     text,
                     mime,
                 });
-                let payload = json!({"snapshot":graph["snapshot"],"conformant":graph["conformant"],
+                let payload = json!({"snapshot":graph["snapshot"],"conformant":graph["conformant"],"reviewStatus":graph["reviewStatus"],"capture":graph["capture"],
      "pages":graph["pages"].as_array().map_or(0,Vec::len),"links":graph["links"].as_array().map_or(0,Vec::len),"omittedOccurrences":graph["omittedOccurrences"]});
                 let link = serde_json::from_value(
                     json!({"type":"resource_link","uri":uri,"name":name,"mimeType":mime}),

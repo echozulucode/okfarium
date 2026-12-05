@@ -1,0 +1,19 @@
+# OKFarium acceptance catalog
+
+The Gherkin describes externally visible behavior. It does not drive the existing tests. The `@planned` feature is a proposed contract for gaps identified in the [release parity audit](../docs/release-parity-audit.md), not behavior promised by RC4. Other scenarios describe the intended current product; an evidence pointer does not mean every scenario in a file is automated.
+
+| Capability | Feature | First evidence or automation starting point |
+| --- | --- | --- |
+| Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; add invalid folder, reopen, and clean-start cases |
+| Find exact pages | [Find bundle pages](find_bundle_pages.feature) | `tests/native-parity.test.mjs`, `tests/desktop.mjs`; add same-title across roots |
+| Read and follow references | [Read concept articles](read_concept_articles.feature) | `tests/desktop.mjs`; add unavailable reference, source and scroll restore cases |
+| Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; add saved import and graph controls |
+| Verify capture scope | [Verify capture scope](verify_capture_scope.feature) | Native CLI/MCP contract tests; Desktop uses the shared capture receipt |
+| Validate structure and evidence | [Review bundle quality](review_bundle_quality.feature) | `native/tests/core_contract.rs`, frozen parity and public test fixtures |
+| Script local reports and exports | [Automate bundle workflows](automate_bundle_workflows.feature) | `tests/native-parity.test.mjs`; add operational status and offline export navigation |
+| Use local MCP | [Access bundles from an assistant](access_bundles_from_an_assistant.feature) | `tests/native-mcp-contract.test.mjs`, `tests/native-parity.test.mjs`; named client smoke remains open |
+| Limit access | [Protect local bundle scope](protect_local_bundle_scope.feature) | Core tests and native MCP tests; keep platform-specific filesystem cases separate |
+| Run the Windows ZIP | [Run the portable candidate](run_the_portable_candidate.feature) | `tests/desktop.mjs`, package scripts and prior unpacked smoke; clean VM remains open |
+| Restore high-value portable workflows | [Portable review and discovery](portable_review_and_discovery.feature) | Proposed; implement and automate each behavior before removing `@planned` |
+
+Use the fictional Bench Notes bundle or purpose-built synthetic fixtures. Never require a personal knowledge repository or network for these tests. Limits, format versions, fixture counts, CLI status values and protocol field names belong in the harness or fixture data rather than prose. The original two extraction smoke features were consolidated here so scenarios have one maintained home. Surface tags identify the boundary under test; they do not imply step definitions exist.

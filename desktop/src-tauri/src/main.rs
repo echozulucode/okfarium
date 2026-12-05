@@ -1,5 +1,5 @@
 // Adapted for OKFarium. Copyright 2026 EchoZed Labs.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod catalog;
 mod projector;
 use catalog::{Catalog, Entry, RepoInfo};
@@ -19,7 +19,7 @@ async fn add_repo(
     let Some(file) = app
         .dialog()
         .file()
-        .set_title("Choose the folder containing the OKF index.md")
+        .set_title("Choose a local bundle folder")
         .blocking_pick_folder()
     else {
         return Ok(None);
@@ -50,7 +50,7 @@ async fn load_graph(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, 
     let Some(file) = app
         .dialog()
         .file()
-        .set_title("Choose an OKFarium graph JSON export")
+        .set_title("Open a saved OKFarium graph")
         .add_filter("OKFarium graph JSON", &["json"])
         .blocking_pick_file()
     else {
@@ -130,7 +130,7 @@ fn open_reference(url: String) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = url;
-        Err("Opening external references is only available in the Windows pilot.".into())
+        Err("Opening web references is supported on Windows only.".into())
     }
 }
 

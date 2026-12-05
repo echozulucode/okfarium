@@ -318,8 +318,9 @@ pub fn inspect(input: &Input) -> (Value, Value) {
         .find(|f| f.path == "index.md")
         .and_then(|f| field_string(&front(&f.content).1["okf_version"]));
     let known = matches!(version.as_deref(), None | Some("0.2" | "0.3"));
-    let modern = version.as_deref().is_some_and(|v| v != "0.2");
-    let v03 = version.as_deref() == Some("0.3");
+    let indexless = !files.iter().any(|f| f.path == "index.md");
+    let v03 = version.as_deref() == Some("0.3") || indexless;
+    let modern = v03 || !known;
     let spec = if !known {
         json!({"version":null,"profile":"okfarium-unsupported-okf/1","sha256":null,"url":null})
     } else if modern {
@@ -823,11 +824,31 @@ pub fn inspect(input: &Input) -> (Value, Value) {
         *by.entry(d["ruleId"].as_str().unwrap().to_string())
             .or_insert(0usize) += 1;
     }
-    let conformant = known && counts["conformance"] == 0;
+    let capture = input.capture_receipt();
+    let complete = capture["status"] != "incomplete";
+    let conformant = complete && known && counts["conformance"] == 0;
+    let status = if !complete {
+        "incomplete_capture"
+    } else if !known {
+        "unsupported_version"
+    } else if conformant {
+        "pass"
+    } else {
+        "fail"
+    };
+    let version_source = if version.is_some() {
+        "declared"
+    } else if indexless {
+        "indexless_default"
+    } else {
+        "legacy_default"
+    };
     let summary = format!(
         "{} supplied files: {}; {} advisory/profile warning(s). This is not factual verification or release approval.",
         files.len(),
-        if !known {
+        if !complete {
+            "incomplete capture; no conformance verdict".into()
+        } else if !known {
             "declared specification is unsupported; no conformance verdict".into()
         } else if conformant {
             "minimum structural checks pass".into()
@@ -852,9 +873,9 @@ pub fn inspect(input: &Input) -> (Value, Value) {
     let total = diag.len();
     let offset = input.offset.unwrap_or(0);
     let limit = input.limit.unwrap_or(100);
-    let graph = json!({"schemaVersion":"okfarium-graph/1","name":pages.iter().find(|p|p["path"]=="index.md").and_then(|p|p["title"].as_str()).unwrap_or("OKF snapshot"),"snapshot":snapshot,"provenance":origin,"version":version,"asOf":input.as_of,"conformant":conformant,"pages":pages,"links":links,"omittedOccurrences":omitted});
+    let graph = json!({"schemaVersion":"okfarium-graph/1","name":pages.iter().find(|p|p["path"]=="index.md").and_then(|p|p["title"].as_str()).unwrap_or("OKF snapshot"),"snapshot":snapshot,"provenance":origin,"version":version,"asOf":input.as_of,"conformant":conformant,"reviewStatus":status,"capture":capture,"pages":pages,"links":links,"omittedOccurrences":omitted});
     let mut limitations = vec![
-        "Only supplied file strings are reviewed; completeness, Git revision, external sources, executable examples and human approval are not verified.",
+        "Review uses captured file strings. A local capture receipt covers Markdown only, not asset bytes. The completeness of caller-supplied snapshots, Git revision, external sources, executable examples and human approval are not verified.",
     ];
     if !modern {
         limitations.push("Pinned local OKF 0.2 snapshot differs from current upstream 0.2 timestamp semantics; spec digest/profile identify the reviewed rules.");
@@ -864,7 +885,7 @@ pub fn inspect(input: &Input) -> (Value, Value) {
        "Diagnostic messages are capped at 600 characters; global rule totals include all findings even when the page is limited.",
        "Structural conformance is independent of factual accuracy, source trust, freshness, concept lifecycle and authorization to publish.",
     ]);
-    let report = json!({"scope":"supplied-snapshot","schemaVersion":"okf-review/1","spec":spec,"snapshot":snapshot,"asOf":input.as_of,"conformant":conformant,"declaredVersion":version,"counts":counts,"countsByRule":by,"summary":summary,"diagnostics":diag.into_iter().skip(offset).take(limit).collect::<Vec<_>>(),"pagination":{"offset":offset,"limit":limit,"total":total,"nextOffset":(offset.saturating_add(limit)<total).then_some(offset.saturating_add(limit))},"limitations":limitations});
+    let report = json!({"scope":"supplied-snapshot","schemaVersion":"okf-review/1","spec":spec,"snapshot":snapshot,"asOf":input.as_of,"conformant":conformant,"reviewStatus":status,"capture":capture,"versionSource":version_source,"declaredVersion":version,"counts":counts,"countsByRule":by,"summary":summary,"diagnostics":diag.into_iter().skip(offset).take(limit).collect::<Vec<_>>(),"pagination":{"offset":offset,"limit":limit,"total":total,"nextOffset":(offset.saturating_add(limit)<total).then_some(offset.saturating_add(limit))},"limitations":limitations});
     (report, graph)
 }
 
@@ -1283,6 +1304,28 @@ pub fn review_html(report: &Value) -> String {
         );
     }
     body += "</ul></section>";
+    if report["capture"]["status"] == "incomplete" {
+        body += &format!(
+            "<section><h2>Capture omissions ({})</h2><ul>",
+            report["capture"]["omittedCount"].as_u64().unwrap_or(0)
+        );
+        for item in report["capture"]["omissions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            body += &format!(
+                "<li>{}: {}</li>",
+                escape(item["path"].as_str().unwrap_or("")),
+                escape(item["reason"].as_str().unwrap_or(""))
+            );
+        }
+        body += "</ul>";
+        if report["capture"]["omissionsTruncated"] == true {
+            body += "<p>Omission list is bounded; the total includes all omissions.</p>";
+        }
+        body += "</section>";
+    }
     html("OKFarium Bundle Review", &body)
 }
 pub fn explorer_html(graph: &Value) -> String {

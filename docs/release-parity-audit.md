@@ -1,0 +1,45 @@
+# RC4 parity and acceptance audit
+
+**Verdict:** Native RC4 is a viable portable preview, not an equivalent replacement for every local feature of its predecessors. The Rust host deliberately delegates to the shared core. Its size is not the problem; the narrow contract and shallow testing of individual MCP behaviors are. Do not claim full compatibility or qualify the public release based on the existing smoke alone.
+
+## What was reviewed
+
+Baseline: local root commit `923169d`. Reviewed the shipped native CLI, MCP, capture/validation/graph core, Desktop catalog/reader/graph, example and launch paths, build/package scripts, dependency declarations, test harnesses, extraction plan, and the frozen JavaScript baseline. Compared against two distinct private predecessors: the interop implementation that supplied the extraction, and the separate local standalone implementation. Capabilities from the latter are product precedents, not regressions against the extraction. No private bundle, predecessor name/path, private test artifact, or history is included in this audit. This is a capability/coverage audit, not a full dependency or license audit.
+
+| Capability | RC4 and disposition |
+| --- | --- |
+| Local capture and reading | Preserved: explicit Markdown roots, exact path reads, snapshot digest, local keyword search. Desktop supports searching all open bundles; CLI and MCP operate on a selected bundle. MCP bundles currently have launch-order IDs. Desktop displays the skipped capture count; CLI/MCP discard it (`Input::capture`). Confirmed in a fictional Bench Notes copy: adding one non-UTF-8 Markdown page produced a successful structural review with three of four Markdown files captured and no skipped-file field in the snapshot receipt. |
+| Format and link review | Preserved: structural diagnostics, separate advisories, bounded diagnostic pages in MCP, supported OKF versions and best effort for other versions. CLI still accepts supplied snapshots with an explicit as-of date and expected digest; MCP only takes configured bundle IDs. Restore the pure supplied-snapshot validate/graph workflows without arbitrary file access. |
+| Graph, review and evidence | Preserved: CLI JSON, offline interactive Full Graph, review and explorer exports; Desktop builds a graph from its own selected snapshot and can import a saved graph without acquiring article access; MCP returns a link to a bounded offline graph. Native graph includes individual link occurrences and source evidence. Only Desktop has the formatted article/reference experience. Desktop article resolution and search ranking are separate implementations, so shared graph does not imply equivalent reader/search behavior. |
+| Resource lifecycle | Direct read by returned URI works in the SDK harness; listing is currently empty. Empty listing is not a protocol violation and is not new to this port, but discovery through a normal client is unverified. Native retains FIFO/session lifetime and per-resource bound; the older interop host also had a total byte budget, TTL, and resource length/expiry metadata. Restore a deliberate aggregate memory bound and document lifetime after choosing the client contract. |
+| Portable source maintenance | Not carried through: explicit selected-root refresh, useful partial-startup/source failure handling, stable source identity, source overview, local tracked revision provenance and changed-since review. RC4 eagerly captures every configured root; one invalid root aborts MCP startup. Desktop refreshes on reopen; MCP refreshes on restart. Restore portable pieces before considering durable indexing or automatic Git integration. |
+| Research workflows | Not carried through: section-aware reads and outlines, direct resolution/backlinks, grouped and fielded search, reopenable citations with content/revision identity, and readiness evidence bound to the reviewed snapshot and date. Keep readiness distinct from validation and user approval. Restore the most useful subset, not every predecessor tool name or schema. |
+| Explicit exclusions | Hosted REST/HTTP, auth, DB, publishing, private profile and policy workflows, remote sync and fetch, and bundled private content are out of scope. Draft authoring, Obsidian adapters, semantic embeddings and persistent SQLite from the separate standalone predecessor are optional local product choices, not hidden release requirements. |
+| Packaging and operations | Portable x64 Windows debug ZIP, not an installer. Node for the source build/test harness, not packaged runtime. WebView2 required for Desktop. The JavaScript baseline and transport probe are source-only test/experimental code; avoid treating them as additional supported runtime products. Clean Windows VM, signing, upgrades, and notices sign-off remain separate gates. |
+
+## Public peers
+
+Source/documentation comparison as of 2026-12-05, not an execution benchmark. Tool counts do not imply coverage or compatibility. The [OKF specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) specifies portable files, concepts and links; it does not prescribe MCP operations.
+
+| Peer | What its documented surface does that RC4 does not |
+| --- | --- |
+| [mfdaves/okf-mcp v0.12.0-rc.1](https://github.com/mfdaves/okf-mcp/blob/v0.12.0-rc.1/README.md) | Local stdio and in-memory ranked retrieval, filtered concept browsing, Git evidence, focused neighbor/subgraph/path operations, migration checks, and DOT/Mermaid export. Optional authoring/remote capabilities are trade-offs, not parity requirements. |
+| [Travis Jakel okf-mcp 0.6.1](https://pypi.org/project/okf-mcp/0.6.1/) | Graph-ranked context, impact analysis, freshness/lifecycle, refresh and local diff, trust and diagnostics. More useful than full-graph export alone for an assistant answering a narrow question. |
+| [okf-parser 0.48.2](https://pypi.org/project/okf-parser/0.48.2/) | Closest native comparator: Rust/RMCP, relational validation and pinned corpus, inventory, SQL and format previews, with optional write/HTTP paths. |
+| [mcp-okf 0.3.0](https://pypi.org/project/mcp-okf/0.3.0/) | Another five-tool server, but it spends its surface on SQLite/local embeddings, filtered browsing and backlinks. Its documented HTML graph flow writes into the bundle and uses CDN assets, unlike the portable offline export here. |
+| [OKFgraph 0.18.1](https://pypi.org/project/okfgraph/0.18.1/) | Native CLI/MCP backed by a persistent graph database, hybrid retrieval and traversal, ingest/export and writes. A useful heavy-weight comparison, not the default architecture for a read-only portable tool. |
+
+## Work in priority order
+
+1. **Release correctness:** expose skipped files and incomplete captures; validate all advertised MCP schemas against runtime argument handling; make graph retrieval pass in a named real client using only the shipped fictional bundle. Expand synthetic coverage using the complex cases identified below. Capture partial-startup behavior and single-client resource limits before claiming readiness.
+2. **Restore local workflow parity:** pure digest/date-pinned snapshot review and graph; explicit refresh with old-versus-new capture receipts; separate readiness assessment against exact reviewed evidence. Specify invalid-root behavior and what a client can safely retry.
+3. **Improve everyday discovery:** scoped browse/overview, section reads, exact resolution and backlinks, source/revision/path/line evidence that opens in the correct capture. Add a small bounded graph neighborhood before SQL, persistent indexing, or embeddings; benchmark typical and large bundles to justify further infrastructure.
+4. **Qualify packaging:** repeat the complete portable workflow on a clean Windows x64 environment, exercise a real Codex client and document a fallback (CLI offline HTML export), then handle signing, installer/upgrade strategy and redistribution notices separately.
+
+## Test coverage and gaps
+
+Before this review `just check` passed eight Node test cases (five compatibility-baseline, three native including one broad MCP case), five Rust tests (three core and two Desktop), and a Windows WebView smoke. This is not a count of executable Gherkin scenarios. The earlier predecessor suites separately exercised protocol, corpus, config, backends and graphs; restore cases by user outcome, not by copying files or matching test counts.
+
+The new `tests/native-mcp-contract.test.mjs` focuses on multi-root scope, metadata/schema guarantees, malformed calls and recovery, diagnostics pagination, capture lifetime, and JSON/HTML resource lifecycle. Remaining priority cases: incomplete capture policy, mixed-root startup and refresh, cache aggregate/TTL if implemented, link resolution parity across reader/exporter, validation profiles across the pinned public corpus, and real client graph retrieval. The SDK harness is not proof that a model-facing client discovers a resource or presents an inline graph.
+
+See [acceptance catalog](../features/README.md). Planned scenarios are not release claims. No source history or release artifact is changed by this audit.

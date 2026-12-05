@@ -1,0 +1,9 @@
+lessons:
+  - id: OKF-L001
+    finding: A stable snapshot digest only identifies captured content; it cannot prove capture completeness.
+    apply: Separate scope and omission receipts from content identity and the structural verdict.
+    evidence: ../tests/native-mcp-contract.test.mjs
+  - id: OKF-L002
+    finding: A benchmark that exits on the first timeout can lose all successful measurements.
+    apply: Persist completed fixture results and mark timeout and unrun cases explicitly.
+    evidence: ../scripts/benchmark-local.mjs

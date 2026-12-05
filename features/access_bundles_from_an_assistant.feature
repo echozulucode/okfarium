@@ -1,0 +1,43 @@
+@mcp
+Feature: Access bundles from an assistant
+  As a MCP client operator
+  I want to let an assistant consult explicitly selected local bundles
+  So that the assistant can use local knowledge without an account
+
+  Scenario: Discover configured bundles
+    Given the operator explicitly configures multiple local bundles
+    When the client asks which bundles are available
+    Then each selected bundle has a distinct session identity
+    And absolute host paths are not returned
+
+  Scenario: Search within the selected bundle
+    Given several configured bundles contain Cold Start
+    When the client searches a chosen bundle
+    Then all matches come from the chosen bundle
+
+  Scenario: Read the exact captured page
+    Given the client has a page location from search
+    When the client requests the page
+    Then the result contains the original content from that snapshot
+
+  Scenario: Page through validation findings
+    Given a selected bundle has more findings than requested in a page
+    When the client requests the next portion of findings
+    Then the portion continues without repeating earlier findings
+    And the findings refer to the same snapshot
+
+  Scenario: Retrieve the graph promised by a tool result
+    Given a client has a graph reference from the current session
+    When the client retrieves the reference
+    Then the graph identifies the same snapshot as the tool result
+
+  Scenario: Handle an unavailable graph reference
+    Given a graph reference is no longer retained by the server
+    When the client retrieves the reference
+    Then the client is told the graph is unavailable
+
+  Scenario: Reject an invalid tool request without losing the session
+    Given a client is connected to a local bundle session
+    When the client sends an invalid tool request
+    Then the client receives a tool error
+    And the session remains usable

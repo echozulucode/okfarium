@@ -23,3 +23,8 @@ main:not(.open) aside{display:none}
 /* The Desktop host uses Assetarium's graphite surfaces. Graph topology colors remain distinct. */
 :root{--border:#2a2e36;--muted:#a1a8b3;--pane:#171a1f;--mint:#7aa2ff;background:#121418;color:#e8eaee;font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 header.controls{background:#171a1f;padding:6px 11px;min-height:42px} .brand h1{font-size:14px}button,input,select{background:#1e2127;border-color:#3a3f49}button:hover,button[aria-pressed=true]{background:#28344c;border-color:#7aa2ff}#viewport{background:radial-gradient(ellipse at center,#1c1f25,#121418)}#status,#tip{background:#171a1f}#tip{border-color:#3a3f49}.receipt{background:#1e2127} .lbl,.zone{stroke:#121418}
+
+[hidden]{display:none!important}
+#emptyGraph{position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:20px;text-align:center;color:var(--muted);background:inherit}
+
+.controls .graph-tool{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:32px;min-height:30px;padding:4px 6px}.graph-tool svg{display:block;width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.controls .graph-tool[hidden]{display:none}

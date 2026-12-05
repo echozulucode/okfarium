@@ -28,28 +28,33 @@ pub struct Input {
     pub expected_snapshot: Option<String>,
     pub offset: Option<usize>,
     pub limit: Option<usize>,
+    #[serde(skip)]
+    pub capture: Option<CaptureReceipt>,
 }
+#[derive(Clone, Debug)]
+pub struct CaptureReceipt {
+    pub omitted_count: usize,
+    omissions: Vec<CaptureOmission>,
+}
+#[derive(Clone, Debug, Serialize)]
+struct CaptureOmission {
+    path: String,
+    reason: &'static str,
+}
+
 impl Input {
     pub fn capture(path: &Path, as_of: String) -> Result<Self> {
-        Self::capture_with_skipped(path, as_of).map(|(s, _)| s)
-    }
-    pub fn capture_with_skipped(path: &Path, as_of: String) -> Result<(Self, usize)> {
         let root = path
             .canonicalize()
             .map_err(|_| "Could not open local bundle root".to_string())?;
         if !root.is_dir() {
             return Err("Choose a local bundle folder.".into());
         }
-        let index = fs::symlink_metadata(root.join("index.md"))
-            .map_err(|_| "Choose a bundle root containing index.md".to_string())?;
-        if indirect(&index) || !index.is_file() {
-            return Err("Bundle root index.md must be a regular file.".into());
-        }
         let mut dirs = vec![root.clone()];
         let mut files = vec![];
         let mut entries = 0;
         let mut bytes = 0;
-        let mut skipped = 0;
+        let mut omitted = Vec::new();
         while let Some(dir) = dirs.pop() {
             if dir
                 .canonicalize()
@@ -70,42 +75,51 @@ impl Input {
                     continue;
                 }
                 let path = entry.path();
-                let meta = fs::symlink_metadata(&path)
-                    .map_err(|_| "Bundle entry changed while scanning".to_string())?;
-                if indirect(&meta) {
-                    skipped += 1;
-                    continue;
-                }
-                if meta.is_dir() {
-                    dirs.push(path);
-                    continue;
-                }
-                if !meta.is_file()
-                    || !path
-                        .extension()
-                        .is_some_and(|x| x.eq_ignore_ascii_case("md"))
-                {
-                    continue;
-                }
                 let rel = path
                     .strip_prefix(&root)
                     .ok()
                     .and_then(|p| p.to_str())
                     .ok_or("Invalid bundle path")?
                     .replace('\\', "/");
-                if path
-                    .canonicalize()
-                    .map_err(|_| "Bundle file unavailable".to_string())?
-                    != path
+                let meta = fs::symlink_metadata(&path)
+                    .map_err(|_| "Bundle entry changed while scanning".to_string())?;
+                if indirect(&meta) {
+                    omitted.push((rel, "indirect-entry"));
+                    continue;
+                }
+                if meta.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                if !path
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("md"))
                 {
-                    skipped += 1;
+                    continue;
+                }
+                if !meta.is_file() {
+                    omitted.push((rel, "not-regular-markdown"));
+                    continue;
+                }
+                if path.canonicalize().ok().as_ref() != Some(&path) {
+                    omitted.push((rel, "path-changed-or-unavailable"));
+                    continue;
+                }
+                if meta.len() > FILE_BYTES as u64 {
+                    omitted.push((rel, "markdown-size-limit"));
                     continue;
                 }
                 let content = match read_bounded(&path, FILE_BYTES) {
                     Ok(text) => text,
-                    Err(e) if rel == "index.md" => return Err(e),
-                    Err(_) => {
-                        skipped += 1;
+                    Err(e) => {
+                        omitted.push((
+                            rel,
+                            if e == "File is not UTF-8" {
+                                "invalid-markdown-encoding"
+                            } else {
+                                "unreadable-markdown"
+                            },
+                        ));
                         continue;
                     }
                 };
@@ -116,9 +130,21 @@ impl Input {
                 files.push(File { path: rel, content });
             }
         }
-        if !files.iter().any(|f| f.path == "index.md") {
-            return Err("No readable root index.md.".into());
+        if files.is_empty() && omitted.is_empty() {
+            return Err("Selected bundle has no eligible Markdown files.".into());
         }
+        omitted.sort_unstable();
+        let capture = CaptureReceipt {
+            omitted_count: omitted.len(),
+            omissions: omitted
+                .into_iter()
+                .take(100)
+                .map(|(path, reason)| CaptureOmission {
+                    path: clip(&path, 512),
+                    reason,
+                })
+                .collect(),
+        };
         Self {
             files,
             as_of,
@@ -126,10 +152,20 @@ impl Input {
             expected_snapshot: None,
             offset: None,
             limit: None,
+            capture: Some(capture),
         }
         .checked()
-        .map(|s| (s, skipped))
     }
+    pub fn capture_receipt(&self) -> Value {
+        match &self.capture {
+            Some(r) => {
+                json!({"scope":"local-markdown","status":if r.omitted_count == 0 {"complete"} else {"incomplete"},
+                "omittedCount":r.omitted_count,"omissions":r.omissions,"omissionsTruncated":r.omitted_count > r.omissions.len()})
+            }
+            None => json!({"scope":"supplied-files","status":"not-assessed"}),
+        }
+    }
+
     pub fn checked(mut self) -> Result<Self> {
         if instant(&self.as_of).is_none() {
             return Err("asOf requires YYYY-MM-DD or an explicit-offset ISO datetime.".into());
@@ -200,7 +236,7 @@ impl Input {
             .find(|f| f.path == path)
             .ok_or("Page not found in captured bundle; use the exact path from search.")?;
         Ok(
-            json!({"snapshot": self.snapshot(),"path":path,"title":page_title(file),"content":file.content}),
+            json!({"snapshot": self.snapshot(),"capture":self.capture_receipt(),"path":path,"title":page_title(file),"content":file.content}),
         )
     }
     pub fn search(&self, query: &str, limit: usize) -> Result<Value> {
@@ -248,7 +284,7 @@ impl Input {
         });
         let total = hits.len();
         Ok(
-            json!({"snapshot":self.snapshot(),"total":total,"results":hits.into_iter().take(limit).map(|h|h.2).collect::<Vec<_>>() }),
+            json!({"snapshot":self.snapshot(),"capture":self.capture_receipt(),"total":total,"results":hits.into_iter().take(limit).map(|h|h.2).collect::<Vec<_>>() }),
         )
     }
 }
