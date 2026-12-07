@@ -1,6 +1,24 @@
 # OKFarium
 
-Local tools for reading, exploring, and validating Open Knowledge Format (OKF) bundles.
+**Find the note. Follow the connection.**
+
+OKFarium is a local desktop browser for Open Knowledge Format (OKF) bundles: folders of Markdown with linked concepts. Open a bundle, search for a term, and read the result with its links and references separated from the article. Switch to the full graph when you want to see how ideas fit together.
+
+- Browse and search one or more local OKF bundles.
+- Read linked Markdown articles or explore relationships in the graph.
+- Use the bundled CLI and local MCP server to search, validate, or get bundle data outside the desktop app.
+
+Free to download, with optional support on itch.io.
+
+## See it in action
+
+These screenshots show a game-development knowledge bundle in OKFarium.
+
+![Full Graph showing clusters of game-development concepts and the links for the selected Pixel Dungeon page](assets/screenshots/01-explore-the-graph.png)
+
+| Read an article | Browse the library |
+| --- | --- |
+| ![Cities: Skylines article with citations and related concepts beside the text](assets/screenshots/02-read-and-follow-links.png) | ![Bundle library with a grid of game-development concepts and a list of local bundles](assets/screenshots/03-browse-a-bundle.png) |
 
 ## Install Desktop on Windows or Ubuntu
 
