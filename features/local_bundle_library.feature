@@ -19,10 +19,10 @@ Feature: Local bundle library
     When the reader tries to add it
     Then Desktop explains why the folder cannot be opened as a bundle
 
-  Scenario: Refresh a bundle by reopening it
-    Given a page was edited after capture
-    When the reader reopens that bundle
-    Then the new content replaces the earlier captured copy
+  Scenario: Refresh an open bundle explicitly
+    Given a page in an open bundle was edited after capture
+    When the reader chooses Refresh selected bundle
+    Then the refreshed page shows the new content
 
   Scenario: Restore a manually added bundle
     Given the reader used Add bundle to open Bench Notes
@@ -57,3 +57,23 @@ Feature: Local bundle library
     Given the library contains Bench Notes and Workshop Notes
     When the reader selects Bench Notes
     Then the library shows only pages from Bench Notes
+
+  Scenario: Find a title while typing a word
+    Given the open bundle contains a page titled Animation
+    When the reader types anim in library search
+    Then Animation appears in the results
+    When the reader completes the word animation
+    Then Animation remains in the results
+
+  Scenario: Remove the right-clicked bundle with a native menu
+    Given Bench Notes is selected and Workshop Notes is also open
+    When the reader right-clicks Workshop Notes and chooses Remove from library
+    Then Workshop Notes is removed from the saved list
+    And Bench Notes remains selected
+    And the Workshop Notes files are unchanged
+
+  Scenario: Dismiss a bundle context menu
+    Given Bench Notes is open
+    When the reader opens its native context menu and dismisses it
+    Then Bench Notes remains in the library
+    And right-clicking All bundles does not show a generic browser menu

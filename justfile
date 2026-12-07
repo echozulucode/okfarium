@@ -90,6 +90,20 @@ test-index-store:
 package-installer:
     node scripts/build-installers.mjs
 
+# Verify generated artifacts. Missing clean-VM receipts block the installer gate.
+[windows]
+verify-release:
+    node scripts/verify-release.mjs; exit $LASTEXITCODE
+
+[unix]
+verify-release:
+    node scripts/verify-release.mjs
+
+# Slow release performance check: one fresh index per wave; does not run in just check.
+[windows]
+benchmark-release cli fixture="near-limit" trials="3":
+    node scripts/benchmark-mcp-sessions.mjs "{{cli}}" "{{fixture}}" "{{trials}}" fresh
+
 # Build and export the Ubuntu desktop DEB through an isolated builder.
 package-ubuntu-desktop runtime="docker":
     node scripts/package-ubuntu-desktop.mjs {{runtime}}

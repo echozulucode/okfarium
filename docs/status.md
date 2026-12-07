@@ -1,4 +1,10 @@
-# 0.1.0-rc.4 native local candidate
+# OKFarium candidate status
+
+The current local candidate is **0.1.5** for Desktop, CLI and MCP. See the [initial release review](initial-release-review.md) for validation evidence and the public-release decision. Earlier entries below are historical, not instructions for the current build.
+
+The [installer gate](release-verification.md) now runs extracted Windows smoke tests and an offline Ubuntu package lifecycle. Four Windows Setup scenarios require individual clean-VM receipts. This is local release evidence, not publication approval.
+
+## 0.1.0-rc.4 native local candidate
 
 The Windows x64 package contains two Rust executables: the Tauri desktop app and a console binary for both CLI and local stdio MCP. The desktop calls the shared Rust core in-process. Node remains a build and test prerequisite for WebView assets and the comparison client, not a runtime dependency. No hosted transport is shipped.
 
@@ -82,3 +88,7 @@ The information icon opens the app and CLI/MCP versions, configured index mode a
 Desktop 0.1.2 shipped locally with the new icon in the Windows app and setup executable and in the Ubuntu launcher. Desktop 0.1.3 retains that icon and saves folders selected with Add bundle to per-user configuration, separately from the SQLite index. It restores available paths, preserves unavailable ones, and can forget an entry without changing the bundle files. Command-line folders are session-only. Versions 0.1.2 and earlier had no saved list to migrate.
 
 Both 0.1.3 installers and their SHA-256 files are under dist/installers/. The extracted Windows 0.1.3 app passed the offline restart and Forget suite, including moving the executable to a different install location, and the packaged CLI/MCP test. Six Desktop Rust tests passed. A disposable Ubuntu 24.04 install upgraded from 0.1.2 to 0.1.3 and started with a seeded per-user saved list whose bytes were unchanged. The unattended GTK picker test was inconclusive. A clean Windows in-place installer test is still open. No workstation installation, publication, or Git push was performed.
+
+## Desktop 0.1.4: Aquarium File Search icon
+
+Local Windows x64 and Ubuntu 24.04 amd64 installers and SHA-256 files are in dist/installers/. All six Windows ICO sizes match the `Aquarium File Search Icon.png` source-generated set in both Setup and the app, and all four Ubuntu launcher PNGs match. The 0.1.3 installers remain unchanged. The extracted Windows 0.1.3 and 0.1.4 apps used the same isolated saved library successfully, and a disposable Ubuntu 0.1.3 to 0.1.4 package upgrade preserved a seeded profile. Packaged CLI and local MCP smoke tests passed. A true Windows installer upgrade in a disposable profile and drive-letter reuse remain untested; the workstation installation was not changed.

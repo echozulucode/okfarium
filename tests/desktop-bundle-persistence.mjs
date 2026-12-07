@@ -13,11 +13,22 @@ const profile = join(home, 'settings');
 const registry = join(profile, 'bundles.json');
 const fixture = join(home, 'Saved bench notes');
 const gone = join(home, 'Disconnected bundle');
+const workshop = join(home, 'Workshop notes');
 const temporary = join(home, 'Temporary folder');
 const backup = join(home, 'Saved bench notes offline');
 const fixtureFile = join(fixture, 'index.md');
 const roots = async () => JSON.parse(await readFile(registry, 'utf8')).roots;
 let app, browser;
+async function nativeMenu(action) {
+  const driver = spawn('powershell.exe', ['-NoProfile','-Sta','-File',resolve('tests/native-bundle-menu.ps1'),
+    '-AppProcess',String(app.pid),'-Action',action], { windowsHide:true, stdio:['ignore','pipe','pipe'] });
+  let output='';
+  driver.stdout.on('data', chunk=>{output+=chunk;});
+  driver.stderr.on('data', chunk=>{output+=chunk;});
+  const [code] = await once(driver,'close');
+  assert.equal(code,0,output);
+  assert.match(output,/PASS: Remove from library/);
+}
 async function stop() {
   if (browser) { await browser.close().catch(()=>{}); browser = null; }
   if (app && app.exitCode === null && app.signalCode === null) {
@@ -54,15 +65,40 @@ try {
   await mkdir(profile);
   await cp('examples/bench-notes', fixture, { recursive:true });
   await mkdir(temporary);
+  await mkdir(workshop);
+  await writeFile(join(workshop, 'index.md'), '# Workshop Notes\n');
   await writeFile(join(temporary, 'index.md'), '# Session only\n');
   const original = await readFile(fixtureFile, 'utf8');
   // Seed the profile independently. The native Add command's write path is tested in Rust.
   const originalRoots = [fixture, gone].map(toNamespacedPath);
-  await writeFile(registry, JSON.stringify({version:1, roots:originalRoots}));
+  await writeFile(registry, JSON.stringify({version:1, roots:[...originalRoots,toNamespacedPath(workshop)]}));
   const p = await launch(exe, ['--open-bundle', temporary]);
   await p.locator('#repos').getByRole('button', {name:/^Bench Notes/}).waitFor();
   await p.locator('#repos').getByRole('button', {name:/^Session only/}).waitFor();
   await p.getByText('Folder unavailable', {exact:true}).waitFor();
+  assert.deepEqual(await roots(), [...originalRoots,toNamespacedPath(workshop)]);
+
+  // The selected row and the right-clicked row are intentionally different.
+  const selected=p.locator('#repos').getByRole('button', {name:/^Bench Notes/});
+  const workshopRow=p.locator('#repos').getByRole('button', {name:/^Workshop Notes/});
+  await selected.click();
+  assert.equal(await selected.getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('#repos').getByRole('button',{name:/^All bundles/})
+    .evaluate(el=>!el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),true);
+  await workshopRow.click({button:'right'});
+  await nativeMenu('Dismiss');
+  await p.waitForFunction(()=>!openingBundleMenu);
+  assert.equal(await workshopRow.count(),1);
+  assert.deepEqual(await roots(),[...originalRoots,toNamespacedPath(workshop)]);
+  await workshopRow.focus();
+  await p.keyboard.press('Shift+F10');
+  await nativeMenu('Dismiss');
+  await p.waitForFunction(()=>!openingBundleMenu);
+  await workshopRow.click({button:'right'});
+  await nativeMenu('Choose');
+  await workshopRow.waitFor({state:'detached'});
+  assert.equal(await selected.getAttribute('aria-pressed'),'true');
+  assert.equal(await readFile(join(workshop,'index.md'),'utf8'),'# Workshop Notes\n');
   assert.deepEqual(await roots(), originalRoots);
   await stop();
 
@@ -79,7 +115,8 @@ try {
   await mkdir(join(home, 'different installation'));
   await cp(exe, relocated);
   const restored = await launch(relocated);
-  await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).click();
+  await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).click({button:'right'});
+  await nativeMenu('Choose');
   await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).waitFor({state:'detached'});
   assert.deepEqual(await roots(), [toNamespacedPath(fixture)]);
   await restored.locator('#repos').getByRole('button', {name:/^Bench Notes/}).click();
@@ -87,7 +124,7 @@ try {
   await restored.getByText('No bundles yet', {exact:true}).waitFor();
   assert.deepEqual(await roots(), []);
   assert.equal(await readFile(fixtureFile, 'utf8'), original);
-  console.log('PASS: native Desktop restores saved bundles across restarts and install-location changes, keeps disconnected paths, does not remember command-line folders, and forgets without altering bytes.');
+  console.log('PASS: Windows native bundle menu dismisses safely, removes the targeted saved or unavailable bundle, preserves the selection and source files, and stays removed across relaunch. The Forget button and session-only behavior also passed.');
 } finally {
   await stop();
   await rm(home, {recursive:true, force:true, maxRetries:5}).catch(error=>console.warn(error.message));

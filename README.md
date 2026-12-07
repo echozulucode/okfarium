@@ -6,6 +6,10 @@ Local tools for reading, exploring, and validating Open Knowledge Format (OKF) b
 
 See the [desktop installer guide](docs/desktop-installers.md) for standard Tauri Windows setup and Ubuntu DEB builds. Both include Desktop, CLI, local stdio MCP, a two-page offline guide, and connection examples. In Desktop, open About & Setup from the information icon. The headless [container distribution](docs/ubuntu-opencode.md) is separate.
 
+## Search local bundles
+
+In Desktop, select a bundle to limit the search or choose **All bundles**. Type a word or the beginning of a word (`anim` or `animation`); matches in page titles rank ahead of matches only in the body. Indexed CLI and MCP search also accept word beginnings. If you recently edited a bundle, refresh it to search the updated content.
+
 ## Run the portable Windows candidate
 
 Extract the Windows x64 ZIP and open `open-demo.cmd`. The package contains **OKF-arium Desktop** and the native **okfarium** console executable. No Node runtime, network, or account is needed. Desktop requires Microsoft Edge WebView2. The ZIP is a local debug candidate, not a signed installer.

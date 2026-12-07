@@ -1,4 +1,16 @@
 lessons:
+  - id: OKF-L007
+    finding: A passing installer run with WebView2 already present says nothing about its download or offline provisioning paths.
+    apply: Record the starting machine and user registrations and bind each distinct run to its own scenario and setup checksum.
+    evidence: release-verification.md
+  - id: OKF-L005
+    finding: Matching a complete query does not exercise search-as-you-type.
+    apply: Test a missing term, partial and complete titles, and a partial second word through the shipped index and Desktop.
+    evidence: ../tests/desktop.mjs
+  - id: OKF-L006
+    finding: The Windows offline dependency payload accounts for almost all of the installer download.
+    apply: Offer a download-on-demand installer for normal use and retain a separately named offline setup.
+    evidence: desktop-installers.md
   - id: OKF-L001
     finding: A stable snapshot digest only identifies captured content; it cannot prove capture completeness.
     apply: Separate scope and omission receipts from content identity and the structural verdict.

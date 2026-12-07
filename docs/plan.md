@@ -1,5 +1,7 @@
 # Active plan
 
+Before publishing the initial release, close the acceptance checks in the [0.1.5 release review](initial-release-review.md). The roadmap below is broader than the initial release and does not imply that experimental migration or hosted features ship.
+
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.
 
 Next: OKF-1.2, with explicitly pinned CLI/MCP review inputs and a separate policy verdict. Qualify resource retrieval through a named real client as part of the remaining OKF-1.3 work. Then migrate a synthetic 0.2 bundle to 0.3 without writing its source; include unchanged concept text plus changed cited asset bytes.
@@ -7,6 +9,12 @@ Next: OKF-1.2, with explicitly pinned CLI/MCP review inputs and a separate polic
 ## Shared SQLite release gate
 
 [OKF-1.4: Shared local SQLite index](sqlite-index-plan.md) is required before official release. The baseline and development-host storage spike are recorded. The opt-in store and one-build tests are in place. OKF-1.4.3 wires the three surfaces together. Next is OKF-1.4.4: refresh evidence, recovery and parity; keep aligning generation and review contracts with OKF-1.2. Perform the remaining OKF-1.3 packaging and named-client qualification on the indexed candidate. The current candidate remains useful for protocol testing. Migration can follow this release.
+
+## Initial installer verification work package
+
+1. Run the exact-package and isolated Ubuntu checks with [just verify-release](release-verification.md).
+2. Collect the four Windows receipts on reset disposable VMs. Do not sign off on a different WebView2 path or on extraction alone.
+3. Record named-client acceptance and cold-cache benchmark evidence independently of the installer status. Extend scenario-to-test IDs and wire the fast suite into CI next.
 
 ## Native installer handoff
 

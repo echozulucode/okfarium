@@ -8,9 +8,10 @@ import {performance} from 'node:perf_hooks';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
-const [file, selection='medium', trials='12'] = process.argv.slice(2);
+const [file, selection='medium', trials='12', mode='shared'] = process.argv.slice(2);
+if (!['shared','fresh'].includes(mode) || process.argv.length > 6) throw Error('Choose shared or fresh cache mode.');
 if (process.platform!=='win32' || !file || !['medium','near-limit'].includes(selection) ||
-    !/^[1-9]\d?$/.test(trials)) throw new Error('Usage (Windows): node scripts/benchmark-mcp-sessions.mjs <release exe> [medium|near-limit] [trials]');
+    !/^[1-9]\d?$/.test(trials)) throw new Error('Usage (Windows): node scripts/benchmark-mcp-sessions.mjs <release exe> [medium|near-limit] [trials] [shared|fresh]');
 const exe = resolve(file);
 const sha = x => createHash('sha256').update(x).digest('hex');
 const [n,repeats] = selection==='medium' ? [400,36] : [3600,64];
@@ -23,7 +24,8 @@ const bundle=join(root,'fictional bundle');
 const output={benchmark:'okfarium-mcp-sessions/1',host:{arch:arch(),release:release(),cpu:cpus()[0].model},
   executableSha256:sha(await readFile(exe)), fixture:selection, wavesPerCount:Number(trials),startedUtc:new Date().toISOString(),
   notes:'Process-cold; OS cache uncontrolled. Timings are whole concurrent-wave elapsed ms. Memory is summed process-private bytes sampled after attach and after first search, not peak. Source reads not instrumented. Indexed executables share an isolated disk cache across waves; only the first content request starts without a saved index.',
-  waves:[]};
+  cacheMode:mode,waves:[]};
+if(mode==='fresh') output.notes='Each wave starts with a new index folder. Timings are whole concurrent-wave elapsed ms; OS cache uncontrolled.';
 const powershell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
 function privateBytes(pids) {
   assert.ok(pids.every(x=>Number.isSafeInteger(x)&&x>0));
@@ -37,10 +39,11 @@ function privateBytes(pids) {
   assert.ok(Number.isSafeInteger(bytes)&&bytes>0);
   return bytes;
 }
-async function wave(count) {
+async function wave(count, index) {
+  const cache = join(root, mode==='fresh' ? 'index-wave-'+index : 'isolated index');
   const clients=Array.from({length:count},()=>({
     c:new Client({name:'OKFarium multi-process benchmark',version:'1.0.0'}),
-    t:new StdioClientTransport({command:exe,args:['mcp','--bundle',bundle],cwd:root,env:{OKFARIUM_INDEX_HOME:join(root,'isolated index'),OKFARIUM_NO_INDEX:'0'},stderr:'pipe'}),
+    t:new StdioClientTransport({command:exe,args:['mcp','--bundle',bundle],cwd:root,env:{OKFARIUM_INDEX_HOME:cache,OKFARIUM_NO_INDEX:'0'},stderr:'pipe'}),
   }));
   const result={count}; let phase='attach';
   try {
@@ -86,7 +89,7 @@ try {
     '\n[Next](page-'+((i+1)%n)+'.md)\n');
   Object.assign(output,{files:n+1,markdownBytes:bytes,fixtureSha256:hash.digest('hex')});
   const counts=[1,4,8];
-  for(let i=0;i<Number(trials);i++) for(let j=0;j<3;j++) output.waves.push(await wave(counts[(i+j)%3]));
+  for(let i=0;i<Number(trials);i++) for(let j=0;j<3;j++) output.waves.push(await wave(counts[(i+j)%3],output.waves.length));
   output.summary=counts.map(count=>{
     const waves=output.waves.filter(w=>w.count===count), valid=waves.filter(w=>w.status==='pass');
     const metric=(key,scale=1)=>stats(valid.map(v=>v[key]/scale));

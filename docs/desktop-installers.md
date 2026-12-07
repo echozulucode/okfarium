@@ -4,7 +4,11 @@ Both installers contain OKF-arium Desktop and the native CLI/stdio MCP executabl
 
 ## Windows x64
 
-Run `OKFarium_0.1.3_x64-setup.exe`, then open OKFarium from Start. The installer defaults to the current user and includes the offline Microsoft Edge WebView2 installer for machines that need it (the setup file is about 290 MiB). It uses the normal Windows Apps settings for uninstall. The local candidate is unsigned; it is not a public signed release.
+Choose one setup file, then open OKFarium from Start:
+- **Most users:** `OKFarium_0.1.5_x64-online-setup.exe` (about 6 MiB) uses the installed Microsoft Edge WebView2 Runtime. If it is missing, setup downloads Microsoft's bootstrapper. Only that fallback needs internet access.
+- **Disconnected machines without WebView2:** `OKFarium_0.1.5_x64-setup.exe` carries the offline Microsoft WebView2 installer, which accounts for most of its roughly 291 MiB download.
+
+Both carry the same OKFarium features and versions, CLI, MCP, PDF guide, and examples. The app does not need an internet connection after installation. Both setups default to the current user and use Windows Apps settings for uninstall. Local candidates are unsigned.
 
 The default CLI/MCP path is `%LOCALAPPDATA%\OKFarium\okfarium.exe`. If you selected another installation directory, use that folder instead. The Desktop executable is `okfarium-desktop.exe` in that same directory. For a quick check from PowerShell:
 
@@ -22,7 +26,7 @@ On a disposable VM, record baseline WebView2 availability, test the offline setu
 
 Run this from the directory containing the installer:
 
-    sudo apt install ./OKFarium_0.1.3_amd64.deb
+    sudo apt install ./OKFarium_0.1.5_amd64.deb
 
 APT resolves the system libraries such as WebKitGTK 4.1 and GTK 3. On an air-gapped workstation, supply those dependencies through the approved Ubuntu mirror or preinstalled packages. No WebKit or Ubuntu libraries are needed for the separately built headless container image. Open OKFarium from your app menu or run `okfarium-desktop`. The CLI and MCP command is `/usr/bin/okfarium`:
 
@@ -39,7 +43,7 @@ Select the information icon at the top right to open **About & Setup**. It shows
 
 ## Saved bundle folders
 
-Starting with Desktop 0.1.3, **Add bundle** remembers the selected folder for this user. The app reopens available folders after restart or an in-place upgrade. A folder on a disconnected drive stays saved and is marked unavailable; reconnect the drive and restart, or use **Forget** to remove the entry without touching its files. Folders passed with `--open-bundle` are session-only. Add folders once again after upgrading from 0.1.2 or earlier, which did not record selections.
+Starting with Desktop 0.1.3, **Add bundle** remembers the selected folder for this user. The app restores saved folders at startup. For Windows upgrades, close Desktop and any MCP client using the installed CLI, choose to install without uninstalling when Setup offers that choice, and leave any option to remove app data unchecked. A folder on a disconnected drive stays saved and is marked unavailable; reconnect the drive and restart, or use **Forget** to remove the entry without touching its files. Folders passed with `--open-bundle` are session-only. Add folders once again after upgrading from 0.1.2 or earlier, which did not record selections.
 
 Only folder paths are stored in a per-user `bundles.json` separate from the shared index and app installation. Leaving the Windows uninstaller’s app-data removal option unchecked preserves them on uninstall. A user can use `OKFARIUM_CONFIG_HOME` with an absolute path to isolate settings for testing. The Desktop list does not change the bundle roots configured in CLI or MCP clients.
 
@@ -54,6 +58,8 @@ The generated desktop icons are referenced in the Tauri bundle configuration. Re
 ## Rebuild the local candidates
 
 From the repository root run `just setup`, then `just package-installer` (or `node scripts/build-installers.mjs`). Requires Node.js 22+, Rust 1.95.0, Typst 0.14.2, and Tauri CLI 2.11.2 (install with `cargo install tauri-cli --version 2.11.2 --locked` if not present). On Windows use the MSVC toolchain and Visual Studio C++ build tools; the first Tauri build downloads NSIS and the offline WebView2 payload. The [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) list the Linux development libraries. Native build outputs and SHA-256 files are staged in `dist/installers/`. The old Windows portable ZIP workflow remains separate. Passing `--offline` to the Node build script restricts Cargo; it does not make Tauri's first-time platform tool downloads offline.
+
+On Windows, run `node scripts/build-installers.mjs --online-webview` for the smaller setup. Add `--offline` if the Cargo dependencies are already cached; that flag does not control how the resulting installer provisions WebView2. The small installer is written under a distinct filename so it does not replace the offline installer.
 
 The Ubuntu desktop build can also run in an isolated builder, leaving the headless container recipe unchanged:
 

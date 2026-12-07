@@ -1,0 +1,7 @@
+# Disposable runtime used by scripts/verify-release.mjs; not a release image.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libwebkit2gtk-4.1-0 libgtk-3-0 xdg-utils xvfb xauth dbus-x11 x11-utils fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 qa
+

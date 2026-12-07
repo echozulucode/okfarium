@@ -41,6 +41,7 @@ Browse Open Knowledge Format bundles on your computer. Use Desktop for reading a
 
 = 2. Read and explore
 + In *Library*, choose *Add bundle* and select an OKF bundle directory. Choose a folder you want OKFarium to read, not its parent.
++ To stop opening a bundle, right-click it in *Bundles* and choose *Remove from library*. You can also select it and use *Forget*. Neither action changes the original files.
 + Search for a concept and open it. The reader separates the article from links and references.
 + Open *Full Graph* to explore relationships. For an older exported graph, use *Open saved graph* instead. It shows relationships, not the original articles.
 

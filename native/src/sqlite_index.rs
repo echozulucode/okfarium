@@ -1,4 +1,4 @@
-//! Shared, rebuildable SQLite index. No application entry point enables it yet.
+//! Shared, rebuildable SQLite index for local bundle consumers.
 use crate::{Input, Result, hash, review::inspect_for_index};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
@@ -131,7 +131,7 @@ impl Store {
         })?.ok_or("Page not found in captured bundle; use the exact path from search.".into())
     }
 
-    /// Token search with quoted terms, bound SQL parameters and deterministic ties.
+    /// Word-prefix search with quoted terms, bound SQL parameters and deterministic ties.
     pub fn search(&self, generation: Option<&str>, query: &str, limit: usize) -> Result<Value> {
         if query.encode_utf16().count() > 180 || !(1..=100).contains(&limit) {
             return Err("Use a query of 1-180 characters and limit of 1-100.".into());
@@ -148,7 +148,8 @@ impl Store {
         let tokens: Vec<_> = terms.iter().map(|s| s.to_lowercase()).collect();
         let phrase = terms
             .iter()
-            .map(|s| format!("\"{s}\""))
+            // The wildcard must be outside the FTS5 quotes to mark a prefix.
+            .map(|s| format!("\"{s}\"*"))
             .collect::<Vec<_>>()
             .join(" AND ");
         self.query(generation, |conn, seq, snapshot, receipt| {
@@ -160,7 +161,8 @@ impl Store {
                 "SELECT f.path,f.title,f.body FROM file_fts JOIN file f ON f.id=file_fts.rowid
                  WHERE file_fts MATCH ?1 AND file_fts.generation=?2
                  ORDER BY CASE WHEN lower(f.title)=lower(?3) THEN 0 ELSE 1 END,
-                   CASE WHEN instr(lower(f.title),lower(?3))>0 THEN 0 ELSE 1 END, f.sort_order LIMIT ?4",
+                   CASE WHEN instr(lower(f.title),lower(?3))>0 THEN 0 ELSE 1 END,
+                   CASE WHEN instr(lower(f.path),lower(?3))>0 THEN 0 ELSE 1 END, f.sort_order LIMIT ?4",
             )?;
             let rows = q.query_map(params![phrase,seq,query.trim(),limit as u32], |r| {
                 let path: String = r.get(0)?;

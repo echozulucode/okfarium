@@ -1,5 +1,9 @@
 version: 1
 documents:
+  - path: release-verification.md
+    purpose: Installer verification command and evidence collection
+  - path: initial-release-review.md
+    purpose: Current release evidence, outstanding gates, and handoff
   - path: plan.md
     purpose: Active work sequence
   - path: status.md

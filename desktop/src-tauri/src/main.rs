@@ -7,7 +7,10 @@ mod setup;
 use catalog::{Catalog, Entry, RepoInfo};
 use registry::Registry;
 use std::{path::PathBuf, sync::Mutex};
-use tauri::{Manager, State};
+use tauri::{
+    Emitter, LogicalPosition, Manager, State, Window,
+    menu::{ContextMenu, Menu, MenuItem},
+};
 use tauri_plugin_dialog::DialogExt;
 
 fn picked_path(file: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
@@ -282,6 +285,18 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
     .map_err(|e| e.to_string())?
 }
 
+const REMOVE_BUNDLE_MENU_ID: &str = "bundle-menu-remove";
+
+#[tauri::command]
+async fn show_bundle_menu(window: Window, x: f64, y: f64) -> Result<(), String> {
+    if window.label() != "main" || !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
+        return Err("Invalid bundle menu location.".into());
+    }
+    let menu = window.state::<Menu<tauri::Wry>>();
+    menu.popup_at(window.clone(), LogicalPosition::new(x, y))
+        .map_err(|err| err.to_string())
+}
+
 #[tauri::command]
 fn forget_repo(
     state: State<'_, Mutex<Catalog>>,
@@ -372,9 +387,23 @@ fn main() {
         .manage(Mutex::new(catalog))
         .setup(|app| {
             app.manage(BundleProfile::new(app));
+            let item = MenuItem::with_id(
+                app,
+                REMOVE_BUNDLE_MENU_ID,
+                "Remove from library",
+                true,
+                None::<&str>,
+            )?;
+            app.manage(Menu::with_items(app, &[&item])?);
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == REMOVE_BUNDLE_MENU_ID {
+                let _ = app.emit_to("main", "bundle-menu-remove", ());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            show_bundle_menu,
             add_repo,
             restore_saved_bundles,
             forget_repo,

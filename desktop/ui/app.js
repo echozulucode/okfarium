@@ -5,7 +5,9 @@ function invoke(command,input){return window.__TAURI__.core.invoke(command,input
 const repos=new Map();
 let repoId=null,request=0,readRequest=0,debounce=0,graphRequest=0,current=null, currentBody='', view='library';
 let panels={bundles:true};
-let refreshing=false,unavailable=[];
+let refreshing=false,forgetting=false,unavailable=[];
+let bundleMenuTarget=null,openingBundleMenu=false;
+let stopBundleMenuListener;
 let graphRepoId=null, shownGraph=null, savedGraph=null;
 const graphCache=new Map();
 
@@ -28,11 +30,12 @@ function nav(){
   put('span',label,b,'repo-name');put('span',count.toLocaleString(),b,'repo-count');b.title=hint;
   b.setAttribute('aria-pressed',String(repoId===id));
   b.onclick=()=>{repoId=id;nav();find()};
+  if(id!==null)bindBundleMenu(b,{id});
   return b;
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
  for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
- let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=refreshing;
+ let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=refreshing||forgetting;
  for(const path of unavailable){
   const item=put('div','',f,'unavailable-bundle');
   const parts=path.split(/[\\/]/).filter(Boolean);
@@ -40,16 +43,14 @@ function nav(){
   put('small','Folder unavailable',item);
   const button=put('button','Forget',item);
   button.setAttribute('aria-label','Forget unavailable bundle '+text.textContent);
-  button.onclick=async()=>{
-   button.disabled=true;
-   try{await invoke('forget_unavailable',{path});unavailable=unavailable.filter(p=>p!==path);nav();status('Bundle forgotten. Its files were not changed.');}
-   catch(err){status(String(err),true);button.disabled=false;}
-  };
+  button.disabled=forgetting||refreshing;
+  button.onclick=()=>void forgetBundle({path});
+  bindBundleMenu(item,{path});
  }
  n.replaceChildren(f);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
  $('refreshBundle').hidden=repoId===null;
- $('refreshBundle').disabled=refreshing;
+ $('refreshBundle').disabled=refreshing||forgetting;
 }
 function empty(host,icon,title,description){const cell=put('div','',host,'empty-state');put('span',icon,cell,'empty-glyph').setAttribute('aria-hidden','true');put('h2',title,cell);put('p',description,cell);return cell}
 async function find(){
@@ -113,7 +114,7 @@ $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle f
   show('library');syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'');await find();
  }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
 $('refreshBundle').onclick=async()=>{
- const id=repoId;if(id===null||refreshing)return;
+ const id=repoId;if(id===null||refreshing||forgetting)return;
  refreshing=true;nav();status('Checking the source bundle for changes…');
  try{
   const r=await invoke('refresh_bundle',{repoId:id});
@@ -125,20 +126,61 @@ $('refreshBundle').onclick=async()=>{
  }catch(err){status('Refresh failed. Previous bundle view kept. '+String(err),true)}
  finally{refreshing=false;nav()}
 };
-$('forgetBundle').onclick=async()=>{
- const id=repoId;if(id===null||refreshing)return;
- $('forgetBundle').disabled=true;
+function bindBundleMenu(row,target){
+ row.addEventListener('contextmenu',event=>{
+  event.preventDefault();
+  void showBundleMenu(target,event.clientX,event.clientY);
+ });
+ const button=row.matches('button')?row:row.querySelector('button');
+ button.addEventListener('keydown',event=>{
+  if(event.key!=='ContextMenu'&&!(event.key==='F10'&&event.shiftKey))return;
+  event.preventDefault();
+  const bounds=row.getBoundingClientRect();
+  void showBundleMenu(target,bounds.left+8,bounds.bottom);
+ });
+}
+document.addEventListener('contextmenu',event=>{
+ // Keep editing actions for text inputs, not browser controls on app items.
+ const editable=event.target.closest?.('textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"]');
+ if(!editable)event.preventDefault();
+});
+async function showBundleMenu(target,x,y){
+ if(openingBundleMenu||refreshing||forgetting)return;
+ openingBundleMenu=true;
  try{
-  await invoke('forget_repo',{repoId:id});
-  repos.delete(id);bundleIndexes.delete(id);graphCache.delete(id);
-  readRequest++;graphRequest++;
-  if(graphRepoId===id)graphRepoId=null;
-  if(shownGraph===id)shownGraph=null;
-  if(current?.repo_id===id){current=null;currentBody='';}
-  trail.length=0;repoId=null;show('library');syncReaderControls();nav();
-  status('Bundle forgotten. Its files were not changed.');await find();
- }catch(err){status(String(err),true)}finally{$('forgetBundle').disabled=false}
-};
+  stopBundleMenuListener??=await window.__TAURI__.event.listen('bundle-menu-remove',()=>{
+   const chosen=bundleMenuTarget;
+   bundleMenuTarget=null;
+   if(chosen)void forgetBundle(chosen);
+  });
+  bundleMenuTarget=target;
+  await invoke('show_bundle_menu',{x,y});
+ }catch(err){
+  bundleMenuTarget=null;
+  status('Could not open the bundle menu. Use Forget instead. '+String(err),true);
+ }finally{openingBundleMenu=false}
+}
+async function forgetBundle({id,path}){
+ if(refreshing||forgetting||(path===undefined?!repos.has(id):!unavailable.includes(path)))return;
+ forgetting=true;nav();
+ try{
+  if(path!==undefined){
+   await invoke('forget_unavailable',{path});
+   unavailable=unavailable.filter(p=>p!==path);
+  }else{
+   await invoke('forget_repo',{repoId:id});
+   repos.delete(id);bundleIndexes.delete(id);graphCache.delete(id);
+   request++;readRequest++;graphRequest++;
+   if(graphRepoId===id)graphRepoId=null;
+   if(shownGraph===id)shownGraph=null;
+   if(current?.repo_id===id){current=null;currentBody='';trail.length=0;}
+   if(repoId===id)repoId=null;
+   show('library');syncReaderControls();await find();
+  }
+  status('Bundle removed from the library. Its files were not changed.');
+ }catch(err){status(String(err),true)}finally{forgetting=false;nav()}
+}
+$('forgetBundle').onclick=()=>void forgetBundle({id:repoId});
 $('query').oninput=()=>{show('library');request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
 $('library').onclick=()=>show('library');$('graph').onclick=()=>{show('graph');void openGraphView()};
 $('showBundles').onclick=()=>{panels.bundles=!panels.bundles;savePreference(panelSetting,panels.bundles);applyPanels()};

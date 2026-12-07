@@ -1,4 +1,20 @@
 issues:
+  - id: OKF-I005
+    title: Actual Windows Setup lifecycle remains unverified
+    observed: Both extracted payloads pass automated smoke tests; the four clean-VM receipts are missing.
+    expected: Each install branch and the upgrade and uninstall case prove its own observable outcome on the exact candidate.
+    trace_link: release-verification.md
+    status: open
+    next_action: Exercise the current packages in reset x64 guests as a standard user and collect all four receipts.
+  - id: OKF-I004
+    title: Indexed search only matched complete words
+    observed: On the Game Development bundle, animation returned the expected title but typing its prefix missed that title.
+    expected: Typing anim, animation, or animation syst finds Animation Systems.
+    trace_link: ../tests/native-index.test.mjs
+    status: resolved
+    next_action: Keep prefix, full-title, and multiword regressions in Desktop and the packaged CLI and MCP checks.
+    history:
+      - 2026-12-06: Changed FTS5 query semantics without rebuilding or migrating existing indexes.
   - id: OKF-I001
     title: Incomplete Markdown capture could pass review
     observed: RC4 passed a capture containing three of four Markdown files without reporting the skipped file.
@@ -24,7 +40,7 @@ issues:
     expected: Idle connections do not scan; concurrent clients reuse one local index per compatible bundle.
     trace_link: sqlite-index-plan.md
     status: open
-    next_action: Rebenchmark representative and near-limit bundles against the exact release executable in OKF-1.4.5.
+    next_action: See the initial release review for candidate-scale evidence and remaining qualification.
     history:
       - 2026-12-05: Promoted shared-index qualification to a release gate.
       - 2026-12-05: Baseline confirmed near-linear idle memory growth and one near-limit attach timeout; WAL and FTS5 passed separately.

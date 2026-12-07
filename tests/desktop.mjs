@@ -27,8 +27,9 @@ for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];
 env.PATH=join(process.env.SystemRoot,'System32');
 const indexedCli=JSON.parse(execFileSync(join(appDir,consoleBinary),['search',demo,'Cold Start'],{cwd:home,encoding:'utf8',env}));
 const g=JSON.parse(execFileSync(join(appDir,consoleBinary),['graph',demo],{cwd:home,encoding:'utf8',env}));
-const nav=join(home,'Navigation Notes');await mkdir(nav);await writeFile(join(nav,'index.md'),'# Navigation Notes\n');
-const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',demo,'--open-bundle',nav],{cwd:home,env,stdio:'ignore',windowsHide:true});
+const nav=join(home,'Navigation Notes');await mkdir(nav);await writeFile(join(nav,'index.md'),'# Navigation Notes\n\nAnimation is covered in another workshop.\n');
+const motion=join(home,'motion');await mkdir(motion);await writeFile(join(motion,'index.md'),'# Animation\n\nCreate a motion clip.\n');
+const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',demo,'--open-bundle',nav,'--open-bundle',motion],{cwd:home,env,stdio:'ignore',windowsHide:true});
 let browser;
 try{
  for(let i=0;i<48;i++){
@@ -49,7 +50,9 @@ try{
  await setupButton.click();
  const setup=p.getByRole('dialog',{name:'About & Setup'});
  await setup.waitFor();
- assert.match(await setup.locator('#desktopVersion').textContent(),/^\d+\.\d+\.\d+/);
+ const versionShown=await setup.locator('#desktopVersion').textContent();
+ assert.match(versionShown,/^\d+\.\d+\.\d+/);
+ if(process.env.OKFARIUM_EXPECTED_DESKTOP_VERSION)assert.equal(versionShown,process.env.OKFARIUM_EXPECTED_DESKTOP_VERSION);
  assert.equal(await setup.locator('#toolsVersion').textContent(),execFileSync(join(appDir,consoleBinary),['--version'],{cwd:home,encoding:'utf8',env}).trim());
  assert.equal(await setup.locator('#setupCacheMode').textContent(),'Shared local index');
  assert.equal(await setup.locator('#setupCachePath').textContent(),join(home,'isolated index'));
@@ -173,6 +176,21 @@ try{
  const search=p.getByRole('searchbox',{name:'Search knowledge'});
  await p.keyboard.press('Control+k');
  assert.equal(await p.evaluate(()=>document.activeElement.id),'query');
+ // Wait for each distinct result set; retaining stale cards cannot pass this.
+ await search.fill('zzzz-no-such-page');
+ await p.getByRole('heading',{name:'No matching pages'}).waitFor();
+ await search.fill('anim');
+ await p.locator('#results .card-title').first().filter({hasText:/^Animation$/}).waitFor();
+ await search.pressSequentially('ation');
+ assert.equal(await search.inputValue(),'animation');
+ // Independently verify the full word is rendered after an empty result.
+ await search.fill('zzzz-no-such-page');
+ await p.getByRole('heading',{name:'No matching pages'}).waitFor();
+ await search.fill('animation');
+ await p.locator('#results .card-title').first().filter({hasText:/^Animation$/}).waitFor();
+ await search.fill('animation cli');
+ await p.locator('#resultsCount').filter({hasText:/^1 result$/}).waitFor();
+ assert.equal(await p.locator('#results .card-title').first().textContent(),'Animation');
  await search.fill('not in the bundle');
  await p.getByRole('heading',{name:'No matching pages'}).waitFor();
  await search.fill('Cold Start');

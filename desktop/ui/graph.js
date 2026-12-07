@@ -1,5 +1,6 @@
 // Adapted for OKFarium. Copyright 2026 EchoZed Labs.
 'use strict';
+document.addEventListener('contextmenu',event=>{if(!event.target.closest?.('#search'))event.preventDefault()});
 function receive(event) {
  if(event.source!==window.parent || event.data?.type!=='okfarium-graph-projection') return;
  window.removeEventListener('message',receive);

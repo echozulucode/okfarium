@@ -89,6 +89,24 @@ test('indexed stdio starts without building and shares a refresh with CLI across
     assert.ok(failed.isError); assert.match(failed.content[0].text,/Incomplete/);
     assert.equal((await call(active[0],'index_status',{bundle})).generation,refreshed.snapshot.generation);
 
+    // Search-as-you-type and full words must both find a known title.
+    const animation = join(root, 'animation fixture');
+    await mkdir(animation);
+    await writeFile(join(animation, 'index.md'), '# Workshop Notes\n');
+    await writeFile(join(animation, 'motion.md'), '# Animation\n\nCreate a motion clip.\n');
+    await writeFile(join(animation, 'other.md'), '# Rigging\n\nAnimation is used here.\n');
+    const animationClient = await launch(animation);
+    for (const query of ['anim', 'animation', 'AnImAtIoN', 'anim cli']) {
+      const indexed = cli(['search', animation, query]);
+      const direct = cli(['search', animation, query], {OKFARIUM_NO_INDEX:'1'});
+      const mcp = await call(animationClient, 'search', {bundle,query});
+      for (const actual of [indexed, direct, mcp]) {
+        assert.equal(actual.results[0]?.path, 'motion.md', query);
+        assert.equal(actual.results[0]?.title, 'Animation', query);
+        assert.ok(actual.results[0]?.line > 0, query);
+      }
+    }
+
     const inside=join(source,'do not create this');
     assert.equal(run(['search',source,'Cold Start'],{OKFARIUM_INDEX_HOME:inside}).status,2);
     await assert.rejects(access(inside),{code:'ENOENT'});

@@ -30,6 +30,12 @@ try {
   const search = (await call('search', { bundle: id, query: 'one observation' })).structuredContent;
   assert.equal(search.results[0].path, 'concepts/cold-start.md');
   assert.equal(JSON.parse(run('search', bundle, 'one observation')).snapshot.generation, search.snapshot.generation);
+  for (const query of ['cold sta', 'cold start']) {
+    const indexed = JSON.parse(run('search', bundle, query));
+    const assistant = (await call('search', {bundle:id, query})).structuredContent;
+    assert.equal(indexed.results[0].path, 'concepts/cold-start.md', query);
+    assert.deepEqual(assistant.results, indexed.results, query);
+  }
   const graph = await call('graph', { bundle: id, format: 'json' });
   const uri = graph.content.find(x => x.type === 'resource_link')?.uri;
   assert.ok(uri);

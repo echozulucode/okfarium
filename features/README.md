@@ -1,19 +1,19 @@
 # OKFarium acceptance catalog
 
-The Gherkin describes externally visible behavior. It does not drive the existing tests. The `@planned` feature is a proposed contract for gaps identified in the [release parity audit](../docs/release-parity-audit.md), not behavior promised by RC4. Other scenarios describe the intended current product; an evidence pointer does not mean every scenario in a file is automated.
+The Gherkin describes externally visible behavior. It does not drive the existing tests. The `@planned` feature is a proposed contract for gaps identified in the [release parity audit](../docs/release-parity-audit.md), not behavior promised by the current candidate. Other scenarios describe the intended current product; an evidence pointer does not mean every scenario in a file is automated. The @manual @release tags identify clean-VM checks still required for Windows Setup; extracting the payload is not equivalent.
 
 | Capability | Feature | First evidence or automation starting point |
 | --- | --- | --- |
 | Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; `tests/desktop-bundle-persistence.mjs` and Desktop Rust registry tests |
 | Find exact pages | [Find bundle pages](find_bundle_pages.feature) | `tests/native-parity.test.mjs`, `tests/desktop.mjs`; add same-title across roots |
 | Read and follow references | [Read concept articles](read_concept_articles.feature) | `tests/desktop.mjs`; add unavailable reference, source and scroll restore cases |
-| Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; add saved import and graph controls |
+| Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; saved import and graph controls are exercised after the picker boundary |
 | Verify capture scope | [Verify capture scope](verify_capture_scope.feature) | Native CLI/MCP contract tests; Desktop uses the shared capture receipt |
 | Validate structure and evidence | [Review bundle quality](review_bundle_quality.feature) | `native/tests/core_contract.rs`, frozen parity and public test fixtures |
 | Script local reports and exports | [Automate bundle workflows](automate_bundle_workflows.feature) | `tests/native-parity.test.mjs`; add operational status and offline export navigation |
 | Use local MCP | [Access bundles from an assistant](access_bundles_from_an_assistant.feature) | `tests/native-mcp-contract.test.mjs`, `tests/native-parity.test.mjs`, `tests/native-index.test.mjs`; named client smoke remains open |
 | Limit access | [Protect local bundle scope](protect_local_bundle_scope.feature) | Core tests and native MCP tests; keep platform-specific filesystem cases separate |
-| Install Windows and Ubuntu packages | [Install Desktop and local tools](install_desktop_and_local_tools.feature) | scripts/test-installed-cli.mjs; clean workstation lifecycle remains a release check |
+| Install Windows and Ubuntu packages | [Install Desktop and local tools](install_desktop_and_local_tools.feature) | scripts/test-installed-cli.mjs; the Ubuntu DEB lifecycle was checked in a disposable runtime; Windows Setup requires a clean VM and four scenario-specific receipts; see the [installer gate](../docs/release-verification.md) |
 | Run the Windows ZIP | [Run the portable candidate](run_the_portable_candidate.feature) | `tests/desktop.mjs`, package scripts and prior unpacked smoke; clean VM remains open |
 | Restore high-value portable workflows | [Portable review and discovery](portable_review_and_discovery.feature) | Proposed; implement and automate each behavior before removing `@planned` |
 
