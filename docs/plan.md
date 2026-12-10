@@ -1,6 +1,6 @@
 # Active plan
 
-Before publishing the initial release, close the acceptance checks in the [0.1.5 release review](initial-release-review.md). The roadmap below is broader than the initial release and does not imply that experimental migration or hosted features ship.
+Before publishing 0.1.6, close the acceptance checks in the [release checklist](release-0.1.6.md). The roadmap below does not imply that experimental migration or hosted features ship.
 
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.
 
@@ -19,3 +19,7 @@ Next: OKF-1.2, with explicitly pinned CLI/MCP review inputs and a separate polic
 ## Native installer handoff
 
 The [desktop installer guide](desktop-installers.md) covers Windows x64 NSIS and Ubuntu 24.04 amd64 DEB. Keep the existing Windows portable workflow and Linux headless container separate. For OKF-1.4.5, check the exact recipients' artifacts on clean Windows and Ubuntu, including package contents, shortcuts, uninstall, rollback, CLI and stdio graph read. Verify offline Windows setup on a machine without WebView2. Retain checksums and record the build source; signing and release publication remain separate.
+
+## Full Graph scalability
+
+[Full Graph scalability plan](large-graph-10x-plan.md) defines the 10x Desktop capacity gate, staged implementation, and packaged benchmark matrix. See the [Windows phase-one receipt](large-graph-spike.md). [OKF-G2.1](large-graph-index.md) implements exact storage and generation-bound read APIs. The [local G2.2/G3.1 build](large-graph-desktop.md) routes oversized live bundles to bounded viewport tiles. The Group map prototype is the first navigation-first view; the circular Windows preview covers the MATLAB workflow and preserves Game Dev as the visual reference. Keep more advanced relationship-driven positioning as a separate experiment for dense graphs. Next: complete packaged performance/upgrade acceptance, including the original failing bundle, and wire the tiled query contract to CLI/MCP in OKF-G3.2.

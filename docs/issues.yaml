@@ -1,4 +1,22 @@
 issues:
+  - id: OKF-I006
+    title: Full Graph refuses bundles above Desktop pilot limits
+    observed: The v0.1.5 Windows release build rejects either more than 600 captured files or more than 6500 projected occurrences.
+    expected: The combined large fixture opens to an overview and exposes every indexed concept and exact relationship.
+    trace_link: large-graph-desktop.md
+    status: open
+    next_action: Recheck the original bundle in the local tiled view and qualify the exact Windows and Ubuntu packages.
+    local_status: The local Windows build passed both old live cutoffs and the dense functional fixture; installed apps are unchanged.
+    history:
+      - 2026-12-10: A separate exact SQLite cache passed storage checks. Desktop still uses the old renderer and cutoff.
+  - id: OKF-I008
+    title: Large navigation-only bundles are hard to browse on a graph canvas
+    observed: The MATLAB snapshot has 124 toolboxes and 556 concepts, but no authored concept-to-concept links.
+    expected: Full Graph always opens the graph canvas; users can choose Group map to browse folders and concepts.
+    trace_link: large-graph-desktop.md
+    status: open
+    next_action: Confirm the approved circular view in the candidate package; retain the small graph and optional Group map.
+    local_status: MATLAB WebView2 opens Full Graph with circular clusters, animated group focus, and direct concept selection; Group map is still optional. Game Development still uses the small graph.
   - id: OKF-I005
     title: Actual Windows Setup lifecycle remains unverified
     observed: Both extracted payloads pass automated smoke tests; the four clean-VM receipts are missing.

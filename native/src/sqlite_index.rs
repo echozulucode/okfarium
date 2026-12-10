@@ -11,6 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod graph;
+
 const SCHEMA: i64 = 1;
 const APP_ID: i64 = 0x4f4b4649; // OKFI
 const PIPELINE: &str = "okfarium-markdown-review/2";

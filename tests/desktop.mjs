@@ -11,6 +11,13 @@ const candidate=process.env.OKFARIUM_EXTRACTED_RELEASE;
 const help=process.env.OKFARIUM_INSTALLED_HELP;
 const appDir=join(home,'staged app'),demo=join(home,'fictional bundle');
 await cp(resolve(candidate??'.','examples/bench-notes'),demo,{recursive:true});
+if(!candidate){
+ const path=join(demo,'concepts/cold-start.md');
+ const {readFile}=await import('node:fs/promises');
+ const draft=await readFile(path,'utf8');
+ await writeFile(path,draft.replace(/^---\r?\n/,'---\ntags: [bench, diagnostics, Simulator, Bench, controls]\n')
+  .replace('Keep **one observation** per run before changing settings.','Watch the display first. Keep **one observation** per run before changing settings.'));
+}
 await mkdir(appDir);
 if(help)await cp(resolve(help),join(appDir,'help'),{recursive:true});
 const binary='okfarium-desktop.exe';
@@ -80,6 +87,21 @@ try{
  const colors=await p.locator('.wordmark').evaluate(el=>Array.from(el.children,e=>getComputedStyle(e).color));
  assert.notEqual(colors[0],colors[2]);
  if(process.env.OKFARIUM_CAPTURE_WORDMARK)await p.locator('.brand').screenshot({path:process.env.OKFARIUM_CAPTURE_WORDMARK});
+ const coldCard=p.locator('.card').filter({has:p.locator('.card-title',{hasText:/^Cold Start$/})});
+ let coldCategoryColor;
+ if(!candidate){
+  await coldCard.waitFor();
+  assert.equal(await coldCard.locator('.card-category').textContent(),'Concepts');
+  assert.deepEqual(await coldCard.locator('.card-tag').allTextContents(),['bench','diagnostics','Simulator']);
+  assert.equal(await coldCard.locator('.card-extra').textContent(),'+1');
+  coldCategoryColor=await coldCard.evaluate(el=>getComputedStyle(el).borderInlineStartColor);
+  const search=p.getByRole('searchbox',{name:'Search knowledge'});
+  await search.fill('observation');
+  await coldCard.locator('.card-snippet mark').filter({hasText:'observation'}).waitFor();
+  assert.equal(await coldCard.locator('.card-snippet').textContent(),'Keep one observation per run before changing settings.');
+  if(process.env.OKFARIUM_CAPTURE_CARDS)await coldCard.screenshot({path:process.env.OKFARIUM_CAPTURE_CARDS});
+  await search.fill('');
+ }
  await p.locator('#results .card-title').filter({hasText:/^Cold Start$/}).click();
  await p.locator('#readTitle').filter({hasText:/^Cold Start$/}).waitFor();
  assert.equal(await p.locator('#preview table').count(),1);
@@ -92,6 +114,7 @@ try{
  const graph=p.frameLocator('iframe');
  await graph.locator('#nodes .n').first().waitFor();
  assert.equal(await graph.locator('#nodes .n').count(),2);
+ if(!candidate)assert.equal(await graph.locator('#nodes .mark').first().evaluate(el=>getComputedStyle(el).fill),coldCategoryColor);
  const liveGraph=await p.evaluate(()=>window.__TAURI__.core.invoke('build_bundle_graph',{repoId:0}));
  assert.equal(liveGraph.snapshot.digest,g.snapshot.digest);
  assert.equal(liveGraph.snapshot.generation,indexedCli.snapshot.generation);
@@ -170,8 +193,11 @@ try{
  await bundles.click();
  assert.equal(await bundles.getAttribute('aria-pressed'),'true');
  await p.locator('#repos button').filter({hasText:'Navigation Notes'}).click();
- await p.locator('#results .card-title').filter({hasText:/^Navigation Notes$/}).waitFor();
- assert.equal(await p.locator('#results .card-title').filter({hasText:/^Cold Start$/}).count(),0);
+ // Navigation Notes is already present in All bundles. Wait for the full filtered result.
+ await p.waitForFunction(()=>{
+  const names=[...document.querySelectorAll('#results .card-title')].map(card=>card.textContent.trim());
+  return names.includes('Navigation Notes')&&!names.includes('Cold Start');
+ });
  await p.locator('#repos button').filter({hasText:'All bundles'}).click();
  const search=p.getByRole('searchbox',{name:'Search knowledge'});
  await p.keyboard.press('Control+k');

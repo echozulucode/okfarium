@@ -72,59 +72,72 @@ try {
   // Seed the profile independently. The native Add command's write path is tested in Rust.
   const originalRoots = [fixture, gone].map(toNamespacedPath);
   await writeFile(registry, JSON.stringify({version:1, roots:[...originalRoots,toNamespacedPath(workshop)]}));
-  const p = await launch(exe, ['--open-bundle', temporary]);
-  await p.locator('#repos').getByRole('button', {name:/^Bench Notes/}).waitFor();
-  await p.locator('#repos').getByRole('button', {name:/^Session only/}).waitFor();
-  await p.getByText('Folder unavailable', {exact:true}).waitFor();
-  assert.deepEqual(await roots(), [...originalRoots,toNamespacedPath(workshop)]);
+  if (process.argv[3]) {
+    const rawRegistry = await readFile(registry);
+    for (const binary of [resolve(process.argv[3]), exe]) {
+      const page = await launch(binary);
+      await page.locator('#repos').getByRole('button', {name:/^Bench Notes/}).click();
+      await page.locator('#results .card-title').filter({hasText:/^Cold Start$/}).waitFor();
+      assert.deepEqual(await readFile(registry), rawRegistry);
+      assert.equal(await readFile(fixtureFile, 'utf8'), original);
+      await stop();
+    }
+    console.log('PASS: Both versioned Desktop payloads reopened the same fixture and left registry and source bytes unchanged. Setup was not run.');
+  } else {
+    const p = await launch(exe, ['--open-bundle', temporary]);
+    await p.locator('#repos').getByRole('button', {name:/^Bench Notes/}).waitFor();
+    await p.locator('#repos').getByRole('button', {name:/^Session only/}).waitFor();
+    await p.getByText('Folder unavailable', {exact:true}).waitFor();
+    assert.deepEqual(await roots(), [...originalRoots,toNamespacedPath(workshop)]);
 
-  // The selected row and the right-clicked row are intentionally different.
-  const selected=p.locator('#repos').getByRole('button', {name:/^Bench Notes/});
-  const workshopRow=p.locator('#repos').getByRole('button', {name:/^Workshop Notes/});
-  await selected.click();
-  assert.equal(await selected.getAttribute('aria-pressed'),'true');
-  assert.equal(await p.locator('#repos').getByRole('button',{name:/^All bundles/})
+    // The selected row and the right-clicked row are intentionally different.
+    const selected=p.locator('#repos').getByRole('button', {name:/^Bench Notes/});
+    const workshopRow=p.locator('#repos').getByRole('button', {name:/^Workshop Notes/});
+    await selected.click();
+    assert.equal(await selected.getAttribute('aria-pressed'),'true');
+    assert.equal(await p.locator('#repos').getByRole('button',{name:/^All bundles/})
     .evaluate(el=>!el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),true);
-  await workshopRow.click({button:'right'});
-  await nativeMenu('Dismiss');
-  await p.waitForFunction(()=>!openingBundleMenu);
-  assert.equal(await workshopRow.count(),1);
-  assert.deepEqual(await roots(),[...originalRoots,toNamespacedPath(workshop)]);
-  await workshopRow.focus();
-  await p.keyboard.press('Shift+F10');
-  await nativeMenu('Dismiss');
-  await p.waitForFunction(()=>!openingBundleMenu);
-  await workshopRow.click({button:'right'});
-  await nativeMenu('Choose');
-  await workshopRow.waitFor({state:'detached'});
-  assert.equal(await selected.getAttribute('aria-pressed'),'true');
-  assert.equal(await readFile(join(workshop,'index.md'),'utf8'),'# Workshop Notes\n');
-  assert.deepEqual(await roots(), originalRoots);
-  await stop();
+    await workshopRow.click({button:'right'});
+    await nativeMenu('Dismiss');
+    await p.waitForFunction(()=>!openingBundleMenu);
+    assert.equal(await workshopRow.count(),1);
+    assert.deepEqual(await roots(),[...originalRoots,toNamespacedPath(workshop)]);
+    await workshopRow.focus();
+    await p.keyboard.press('Shift+F10');
+    await nativeMenu('Dismiss');
+    await p.waitForFunction(()=>!openingBundleMenu);
+    await workshopRow.click({button:'right'});
+    await nativeMenu('Choose');
+    await workshopRow.waitFor({state:'detached'});
+    assert.equal(await selected.getAttribute('aria-pressed'),'true');
+    assert.equal(await readFile(join(workshop,'index.md'),'utf8'),'# Workshop Notes\n');
+    assert.deepEqual(await roots(), originalRoots);
+    await stop();
 
-  await rename(fixture, backup);
-  const missing = await launch(exe);
-  await missing.getByRole('button', {name:'Forget unavailable bundle Saved bench notes'}).waitFor();
-  assert.deepEqual(await roots(), originalRoots);
-  assert.equal(await missing.locator('#repos').getByRole('button', {name:/^Session only/}).count(),0);
-  await stop();
+    await rename(fixture, backup);
+    const missing = await launch(exe);
+    await missing.getByRole('button', {name:'Forget unavailable bundle Saved bench notes'}).waitFor();
+    assert.deepEqual(await roots(), originalRoots);
+    assert.equal(await missing.locator('#repos').getByRole('button', {name:/^Session only/}).count(),0);
+    await stop();
 
-  await rename(backup, fixture);
-  // A changed install location uses the same per-user settings, not the executable directory.
-  const relocated = join(home, 'different installation', 'okfarium-desktop.exe');
-  await mkdir(join(home, 'different installation'));
-  await cp(exe, relocated);
-  const restored = await launch(relocated);
-  await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).click({button:'right'});
-  await nativeMenu('Choose');
-  await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).waitFor({state:'detached'});
-  assert.deepEqual(await roots(), [toNamespacedPath(fixture)]);
-  await restored.locator('#repos').getByRole('button', {name:/^Bench Notes/}).click();
-  await restored.getByRole('button', {name:'Forget selected bundle'}).click();
-  await restored.getByText('No bundles yet', {exact:true}).waitFor();
-  assert.deepEqual(await roots(), []);
-  assert.equal(await readFile(fixtureFile, 'utf8'), original);
-  console.log('PASS: Windows native bundle menu dismisses safely, removes the targeted saved or unavailable bundle, preserves the selection and source files, and stays removed across relaunch. The Forget button and session-only behavior also passed.');
+    await rename(backup, fixture);
+    // A changed install location uses the same per-user settings, not the executable directory.
+    const relocated = join(home, 'different installation', 'okfarium-desktop.exe');
+    await mkdir(join(home, 'different installation'));
+    await cp(exe, relocated);
+    const restored = await launch(relocated);
+    await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).click({button:'right'});
+    await nativeMenu('Choose');
+    await restored.getByRole('button', {name:'Forget unavailable bundle Disconnected bundle'}).waitFor({state:'detached'});
+    assert.deepEqual(await roots(), [toNamespacedPath(fixture)]);
+    await restored.locator('#repos').getByRole('button', {name:/^Bench Notes/}).click();
+    await restored.getByRole('button', {name:'Forget selected bundle'}).click();
+    await restored.getByText('No bundles yet', {exact:true}).waitFor();
+    assert.deepEqual(await roots(), []);
+    assert.equal(await readFile(fixtureFile, 'utf8'), original);
+    console.log('PASS: Windows native bundle menu dismisses safely, removes the targeted saved or unavailable bundle, preserves the selection and source files, and stays removed across relaunch. The Forget button and session-only behavior also passed.');
+  }
 } finally {
   await stop();
   await rm(home, {recursive:true, force:true, maxRetries:5}).catch(error=>console.warn(error.message));

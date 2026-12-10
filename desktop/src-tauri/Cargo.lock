@@ -2271,7 +2271,7 @@ dependencies = [
 
 [[package]]
 name = "okfarium-desktop"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "okfarium-native",
  "serde",
@@ -2284,7 +2284,7 @@ dependencies = [
 
 [[package]]
 name = "okfarium-native"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "chrono",

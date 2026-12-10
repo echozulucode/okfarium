@@ -10,6 +10,8 @@ let bundleMenuTarget=null,openingBundleMenu=false;
 let stopBundleMenuListener;
 let graphRepoId=null, shownGraph=null, savedGraph=null;
 const graphCache=new Map();
+let tiledSession=null;
+const graphIPC=new Set(['tiles','find','neighbors','evidence','mapGroups','mapPages','refresh']);
 
 const cardKey=e=>JSON.stringify([e.repo_id,e.path]);
 const labelType=path=>/(^|\/)index\.md$/i.test(path)?'Index':'Markdown';
@@ -53,6 +55,31 @@ function nav(){
  $('refreshBundle').disabled=refreshing||forgetting;
 }
 function empty(host,icon,title,description){const cell=put('div','',host,'empty-state');put('span',icon,cell,'empty-glyph').setAttribute('aria-hidden','true');put('h2',title,cell);put('p',description,cell);return cell}
+const cardSentences=globalThis.Intl?.Segmenter?new Intl.Segmenter(undefined,{granularity:'sentence'}):null;
+function cardPreview(value, query){
+ const clean=textMd(value).replace(/(\*\*|__|~~|[*_\x60])(\S(?:.*?\S)?)\1/g,'$2').replace(/^\s*>\s*/,'').trim();
+ if(!query||!clean||!cardSentences)return clean;
+ const terms=query.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+ if(!terms.length)return clean;
+ let best='',score=0;
+ for(const {segment} of cardSentences.segment(clean)){
+  const lower=segment.toLowerCase();
+  const weight=terms.filter(term=>lower.includes(term)).length+(lower.includes(query.toLowerCase())?terms.length+1:0);
+  if(weight>score){best=segment.trim();score=weight}
+ }
+ return best||clean;
+}
+function markCardText(node, text, query){
+ const terms=[...new Set((query.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12))].sort((a,b)=>b.length-a.length);
+ if(!terms.length){node.textContent=text;return}
+ let last=0;
+ for(const match of text.matchAll(new RegExp(terms.join('|'),'giu'))){
+  node.append(document.createTextNode(text.slice(last,match.index)));
+  put('mark',match[0],node);
+  last=match.index+match[0].length;
+ }
+ node.append(document.createTextNode(text.slice(last)));
+}
 async function find(){
  const id=++request,query=$('query').value;
  try{
@@ -63,11 +90,29 @@ async function find(){
   else if(!entries.length)empty(f,'⌕','No matching pages','Try another search or choose All bundles.');
   for(const e of entries){
    const b=put('button','',f,'card');b.dataset.key=cardKey(e);b.setAttribute('aria-pressed',String(current&&cardKey(current)===cardKey(e)||false));
-   const display=put('div','',b,'card-window');
-   put('span',textMd(e.snippet)||e.path,display,'card-snippet');
-   const meta=put('div','',b,'card-body');put('span',e.title,meta,'card-title');
-   put('span',e.repo+' / '+e.path+(e.line?':'+e.line:''),meta,'card-path');
-   b.title=e.repo+' / '+e.path;b.onclick=()=>open(e);
+   const key=bundleCategory.key(e.path);
+   b.style.setProperty('--category',bundleCategory.color(key));
+   const body=put('div','',b,'card-body');
+   const category=put('span',bundleCategory.name(key),body,'card-category');
+   category.title=bundleCategory.name(key);
+   const title=put('span','',body,'card-title');
+   markCardText(title,e.title,query);
+   const tags=e.tags||[];
+   if(tags.length){
+    const list=put('div','',body,'card-tags');list.title=tags.join(', ');
+    for(const tag of tags.slice(0,3)){
+     const chip=put('span','',list,'card-tag');markCardText(chip,tag,query);
+    }
+    if(tags.length>3)put('span','+'+(tags.length-3),list,'card-extra');
+   }
+   const excerpt=cardPreview(e.snippet,e.matched?query.trim():'');
+   if(excerpt){
+    const snip=put('span','',body,'card-snippet');snip.title=excerpt;
+    markCardText(snip,excerpt,e.matched?query:'');
+   }
+   const location=repoId===null?e.repo:e.path.split('/').at(-1);
+   put('span',location,body,'card-path');
+   b.title=e.repo+' / '+e.path+(e.line?':'+e.line:'');b.onclick=()=>open(e);
   }
   $('results').replaceChildren(f);$('resultScroll').scrollTop=0;
  }catch(err){if(id===request)status(String(err),true)}
@@ -88,15 +133,21 @@ function source(body,e){
 async function open(e, options={}){
  const id=++readRequest;
  try{
-  const [body,index]=await Promise.all([invoke('read_page',{repoId:e.repo_id,path:e.path}),catalogIndex(e.repo_id)]);
+  const call={repoId:e.repo_id,path:e.path};
+  if(e.graphGeneration)call.generation=e.graphGeneration;
+  const [article,index]=await Promise.all([invoke(e.graphGeneration?'read_tiled_article':'read_page',call),
+   catalogIndex(e.repo_id,e.graphGeneration)]);
+
   if(id!==readRequest)return false;
+  const body=e.graphGeneration?article.content:article;
+  if(e.graphGeneration&&article.metadata?.title)e={...e,title:article.metadata.title};
   if(options.follow&&current)trail.push({entry:current,scroll:$('readerScroll').scrollTop,source:!$('source').hidden});
   if(!options.follow&&!options.restore&&view!=='reader'){trail.length=0;readerOrigin=view;}
   current=e;currentBody=body;
   $('readTitle').textContent=e.title;$('readPath').textContent=e.repo+' / '+e.path;
   for(const card of $('results').querySelectorAll('.card'))card.setAttribute('aria-pressed',String(card.dataset.key===cardKey(e)));
   renderArticle(currentBody,e,index);source(currentBody,e);
-  show('reader');syncReaderControls();readMode(options.restore?.source||false);
+  show('reader');syncReaderControls();readMode(options.restore?.source||options.source||false);
   $('referenceRail').scrollTop=0;$('references').scrollTop=0;
   $('readTitle').focus({preventScroll:true});status();
   if(options.restore)$('readerScroll').scrollTop=options.restore.scroll;
@@ -182,7 +233,11 @@ async function forgetBundle({id,path}){
 }
 $('forgetBundle').onclick=()=>void forgetBundle({id:repoId});
 $('query').oninput=()=>{show('library');request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
-$('library').onclick=()=>show('library');$('graph').onclick=()=>{show('graph');void openGraphView()};
+$('library').onclick=()=>show('library');$('graph').onclick=()=>{
+ show('graph');
+ if(tiledSession&&shownGraph===graphRepoId)postTiled(tiledSession,{type:'show-full'});
+ void openGraphView()
+};
 $('showBundles').onclick=()=>{panels.bundles=!panels.bundles;savePreference(panelSetting,panels.bundles);applyPanels()};
 $('showReader').onclick=()=>{if(current)void open(current)};
 $('backArticle').onclick=()=>void goBackArticle();
@@ -253,7 +308,14 @@ function syncGraphChoices(){
  if(graphRepoId!==null)choice.value=String(graphRepoId);
 }
 function renderGraph(data,label,localId=null){
- const frame=document.createElement('iframe');frame.title='Full Graph';frame.sandbox='allow-scripts';frame.src='graph.html';
+ const frame=document.createElement('iframe');frame.title='Full Graph';frame.sandbox='allow-scripts';
+ if(data.schemaVersion==='okfarium-tiled/1'&&localId!==null){
+  const session={frame,id:localId,data,pending:new Set()};
+  tiledSession=session;frame.src='tiled-graph.html';
+  frame.onload=()=>postTiled(session,{type:'manifest',value:session.data});
+  $('graphHost').replaceChildren(frame);$('graphInfo').textContent='';return;
+ }
+ tiledSession=null;frame.src='graph.html';
  frame.onload=()=>frame.contentWindow.postMessage({type:'okfarium-graph-projection',data,allowOpen:localId!==null},'*');$('graphHost').replaceChildren(frame);
  const warnings=[];
  if(data.capture?.status==='incomplete')warnings.push('Some bundle items were not included.');
@@ -261,7 +323,7 @@ function renderGraph(data,label,localId=null){
  if(data.omittedOccurrences>0)warnings.push('Some links were omitted.');
  $('graphInfo').textContent=[label,...warnings].filter(Boolean).join(' · ');
 }
-function graphMessage(title,description){shownGraph=null;const h=$('graphHost');h.replaceChildren();empty(h,'◇',title,description)}
+function graphMessage(title,description){tiledSession=null;shownGraph=null;const h=$('graphHost');h.replaceChildren();empty(h,'◇',title,description)}
 async function openGraphView(){
  const next=graphRepoId??repoId??repos.keys().next().value??null;
  graphRepoId=next;syncGraphChoices();
@@ -283,6 +345,7 @@ async function showBundleGraph(id){
   }
   const data=await graphCache.get(id);
   if(token!==graphRequest)return;
+  if(data.schemaVersion==='okfarium-tiled/1')graphCache.delete(id);
   renderGraph(data,'',id);shownGraph=id;
  }catch(err){
   if(token!==graphRequest)return;
@@ -300,8 +363,43 @@ $('import').onclick=async()=>{
   savedGraph=data;showSavedGraph();
  }catch(err){$('graphInfo').textContent=String(err)}finally{$('import').disabled=false}
 };
+function postTiled(session,message){
+ if(tiledSession===session&&session.frame.isConnected)session.frame.contentWindow.postMessage({...message,channel:'okf-tiled'},'*');
+}
+async function handleTiled(session,message){
+ const current=()=>session===tiledSession&&session.frame.isConnected&&shownGraph===session.id&&repos.has(session.id);
+ if(!current()||view!=='graph')return;
+ const generation=session.data.generation;
+ if(message.type==='open'&&typeof message.path==='string'&&message.path.length<=512){
+  const line=Number.isSafeInteger(message.line)&&message.line>0?message.line:undefined;
+  const title=typeof message.title==='string'?message.title.slice(0,200):message.path;
+  await open({repo_id:session.id,repo:repos.get(session.id).name,path:message.path,title,line,
+   graphGeneration:generation},{source:line!==undefined});
+  return;
+ }
+ const request=message.data,id=message.id;
+ if(message.type!=='query'||!Number.isSafeInteger(id)||!graphIPC.has(request?.op)||session.pending.size>=6||session.pending.has(id))return;
+ session.pending.add(id);
+ try{
+  if(request.op==='refresh'){
+   const data=await invoke('refresh_tiled_graph',{repoId:session.id});
+   if(!current()||generation!==session.data.generation)return;
+   session.data=data;graphCache.delete(session.id);
+   postTiled(session,{type:'reply',id,value:null});
+   postTiled(session,{type:'manifest',value:data});
+  }else{
+   const value=await invoke('tiled_graph_query',{repoId:session.id,generation,request});
+   if(current()&&generation===session.data.generation)postTiled(session,{type:'reply',id,value});
+  }
+ }catch(err){
+  if(current()&&generation===session.data.generation)postTiled(session,{type:'reply',id,error:String(err)});
+ }finally{session.pending.delete(id)}
+}
 window.addEventListener('message',async event=>{
  const frame=$('graphHost').querySelector('iframe'), id=shownGraph;
+ if(tiledSession&&event.source===tiledSession.frame.contentWindow&&event.data?.channel==='okf-tiled'){
+  await handleTiled(tiledSession,event.data);return;
+ }
  if(view!=='graph'||!frame||event.source!==frame.contentWindow||typeof id!=='number'||
     event.data?.type!=='okf-open-article'||typeof event.data.path!=='string')return;
  const path=event.data.path;
@@ -316,6 +414,7 @@ const savedDensity=Number(preference(densitySetting));
 setCardSize(savedDensity>=145&&savedDensity<=280?savedDensity:190);
 show('library');applyPanels();nav();syncReaderControls();
 $('add').disabled=true;
+void window.__TAURI__.event.listen('bundle-indexing',()=>status('Opening the bundle. A large bundle may take a moment.')).catch(()=>{});
 invoke('restore_saved_bundles').then(async report=>{
  unavailable=report.unavailable;
  for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);

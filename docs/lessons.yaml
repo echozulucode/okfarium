@@ -1,4 +1,20 @@
 lessons:
+  - id: OKF-L011
+    finding: A native development preview does not exercise the bundle that users install.
+    apply: Run the same dense graph and group navigation checks against the exact installer payload; keep Setup upgrade evidence separate.
+    evidence: release-verification.md
+  - id: OKF-L010
+    finding: A relationship can cross the viewport even though neither endpoint is visible.
+    apply: Clip actual segments to tile bounds, use one logical edge ID for all fragments, and verify payload limits at crowded tiles.
+    evidence: large-graph-desktop.md
+  - id: OKF-L009
+    finding: Aggregate edge counts alone can hide duplicate or substituted source evidence across refreshes.
+    apply: Verify every occurrence identity against independent fixture truth and pin every page and source read to an explicit generation.
+    evidence: large-graph-index.md
+  - id: OKF-L008
+    finding: A responsive synthetic viewport does not prove large-bundle intake or full graph fidelity.
+    apply: Measure capture, topology, transport, and interaction independently; require exact source evidence and paired packaged metrics at the release gate.
+    evidence: large-graph-spike.md
   - id: OKF-L007
     finding: A passing installer run with WebView2 already present says nothing about its download or offline provisioning paths.
     apply: Record the starting machine and user registrations and bind each distinct run to its own scenario and setup checksum.
@@ -29,3 +45,8 @@ lessons:
     finding: One committed generation and one source capture are different concurrency guarantees.
     apply: Count captures before scanning, and test process death before both initial publication and refresh.
     evidence: ../native/src/sqlite_index/tests.rs
+
+  - id: OKF-L011
+    finding: A higher graph capacity does not guarantee readability. Containment-only bundles need a different overview from relationship-rich bundles.
+    apply: Use data semantics to choose the default view. Preserve Full graph and match rendering with task-based tests.
+    evidence: ../tests/group-map-desktop.mjs

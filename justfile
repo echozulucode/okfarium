@@ -6,6 +6,33 @@ set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
 help:
     @just --list
 
+# Verify graph scale fixture counts and source lines.
+test-graph-scale:
+    node --test tests/graph-scale-fixtures.test.mjs
+
+# Verify exact SQLite graph rows and CLI access (Python 3 is used only by the test).
+test-exact-graph executable fixture="links-6501" repeats="1":
+    node scripts/check-exact-graph.mjs "{{executable}}" {{fixture}} {{repeats}}
+
+# Run the local tiled Full Graph through the native Windows WebView.
+[windows]
+test-tiled-desktop:
+    node tests/tiled-desktop.mjs
+
+# Run group map, paging, and Reader navigation in an isolated Windows profile.
+test-group-map:
+    node tests/group-map-desktop.mjs
+
+# Build only the isolated prototype, not the production app.
+[windows]
+build-graph-scale-spike:
+    cargo build --locked --offline --manifest-path desktop/src-tauri/Cargo.toml --features graph-scale-spike --bin graph-scale-spike
+
+# Measure a supplied release or spike executable in Windows WebView2.
+[windows]
+bench-graph-scale mode executable iterations="24":
+    node scripts/bench-graph-scale.mjs {{mode}} "{{executable}}" {{iterations}}
+
 # Install the pinned Node build dependencies.
 setup:
     npm ci

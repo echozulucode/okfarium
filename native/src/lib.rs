@@ -15,7 +15,7 @@ pub mod cache_runtime;
 pub mod sqlite_index;
 
 mod review;
-pub use review::{explorer_html, graph_html, inspect, review_html};
+pub use review::{explorer_html, front as parse_frontmatter, graph_html, inspect, review_html};
 
 pub type Result<T> = std::result::Result<T, String>;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

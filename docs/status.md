@@ -1,8 +1,18 @@
 # OKFarium candidate status
 
-The current local candidate is **0.1.5** for Desktop, CLI and MCP. See the [initial release review](initial-release-review.md) for validation evidence and the public-release decision. Earlier entries below are historical, not instructions for the current build.
+The local **0.1.6** candidate is not published. See [0.1.6 release notes and acceptance](release-0.1.6.md). The [0.1.5 review](initial-release-review.md) and earlier entries below are historical.
 
 The [installer gate](release-verification.md) now runs extracted Windows smoke tests and an offline Ubuntu package lifecycle. Four Windows Setup scenarios require individual clean-VM receipts. This is local release evidence, not publication approval.
+
+## Library cards
+
+Desktop Library cards lead with title and use the same folder color as Desktop Full Graph. They show authored tags, a highlighted matching sentence for keyword results, and description or opening prose when there is no body match. Search ordering and saved bundle/index formats are unchanged. The full filename and source line remain in the card tooltip. These changes are included in the 0.1.6 candidate source.
+
+## Large Full Graph work
+
+The Windows phase-one [fixture and IPC spike](large-graph-spike.md) verifies both current cutoff boundaries and compares bounded JSON with binary synthetic tiles. It is a standalone development example, not a Desktop feature or an installer. The exact SQLite generation store is implemented and available through the local CLI. See the [OKF-G2.1 storage receipt](large-graph-index.md). The local Windows Desktop build now routes oversized live bundles to a [tiled Full Graph](large-graph-desktop.md). Small bundles and saved-graph imports use the existing renderer. The 0.1.6 candidate includes this path; see the release checklist for package evidence.
+
+The [Group map prototype](large-graph-desktop.md#group-map-prototype) is an optional browsable overview. Full Graph opens the graph canvas for every bundle. The Windows tiled preview now uses circular clusters, readable screen-space labels and progressively revealed concept dots. The small graph is unchanged.
 
 ## 0.1.0-rc.4 native local candidate
 

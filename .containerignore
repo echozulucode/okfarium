@@ -1,0 +1,12 @@
+**
+!native/
+!native/**
+native/target/
+!src/
+!src/core/
+!src/core/**
+!LICENSE
+!NOTICE
+!examples/
+!examples/bench-notes/
+!examples/bench-notes/**

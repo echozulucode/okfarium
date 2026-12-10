@@ -1,6 +1,7 @@
 // Adapted for OKFarium. Copyright 2026 EchoZed Labs.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod catalog;
+mod large_graph;
 mod projector;
 mod registry;
 mod setup;
@@ -28,6 +29,7 @@ async fn add_repo(app: tauri::AppHandle) -> Result<Option<RepoInfo>, String> {
         return Ok(None);
     };
     let root = picked_path(file)?;
+    let _ = app.emit_to("main", "bundle-indexing", ());
     tauri::async_runtime::spawn_blocking(move || {
         let repo = catalog::scan(&root)?;
         let canonical = repo.root().to_owned();
@@ -65,19 +67,83 @@ async fn refresh_bundle(
 
 #[tauri::command]
 async fn build_bundle_graph(
-    state: State<'_, Mutex<Catalog>>,
+    app: tauri::AppHandle,
     repo_id: usize,
 ) -> Result<serde_json::Value, String> {
-    let snapshot = {
-        let catalog = state.lock().map_err(|e| e.to_string())?;
-        if let Some(graph) = catalog.stored_graph(repo_id)? {
-            return Ok(graph);
+    tauri::async_runtime::spawn_blocking(move || {
+        let catalog = app.state::<Mutex<Catalog>>();
+        let (root, stored, snapshot) = {
+            let guard = catalog
+                .lock()
+                .map_err(|_| "Bundle catalog is unavailable.")?;
+            let root = guard.root(repo_id)?;
+            if guard.prefers_tiled(repo_id)? {
+                (root, None, None)
+            } else {
+                let stored = guard.stored_graph(repo_id)?;
+                let snapshot = if stored.is_none() {
+                    Some(guard.graph_snapshot(repo_id)?)
+                } else {
+                    None
+                };
+                (root, stored, snapshot)
+            }
+        };
+        let graph = match (stored, snapshot) {
+            (Some(graph), _) => Some(graph),
+            (_, Some(input)) => Some(projector::project(input)?),
+            _ => None,
+        };
+        if let Some(graph) = graph
+            && !catalog::tiled_cutoff(&graph)
+        {
+            return catalog::validate_graph(graph);
         }
-        catalog.graph_snapshot(repo_id)?
-    };
-    tauri::async_runtime::spawn_blocking(move || projector::project(snapshot))
-        .await
-        .map_err(|e| e.to_string())?
+        large_graph::prepare(&root, false, &app.state::<Mutex<large_graph::Layouts>>())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn read_tiled_article(
+    state: State<'_, Mutex<Catalog>>,
+    repo_id: usize,
+    generation: String,
+    path: String,
+) -> Result<okfarium_core::sqlite_index::graph::Article, String> {
+    let root = state
+        .lock()
+        .map_err(|_| "Bundle catalog is unavailable.")?
+        .root(repo_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        large_graph::store(&root, false)?
+            .article(&generation, &path)
+            .map_err(|e| e.to_string())?
+            .ok_or("Page not in this graph.".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn tiled_reader_pages(
+    state: State<'_, Mutex<Catalog>>,
+    repo_id: usize,
+    generation: String,
+) -> Result<Vec<serde_json::Value>, String> {
+    let root = state
+        .lock()
+        .map_err(|_| "Bundle catalog is unavailable.")?
+        .root(repo_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = large_graph::store(&root, false)?;
+        let mut pages = Vec::new();
+        large_graph::for_each_page(&store, &generation, |p| pages.push(p))?;
+        Ok(pages)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -385,6 +451,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(catalog))
+        .manage(Mutex::new(large_graph::Layouts::default()))
         .setup(|app| {
             app.manage(BundleProfile::new(app));
             let item = MenuItem::with_id(
@@ -413,6 +480,10 @@ fn main() {
             read_page,
             load_graph,
             build_bundle_graph,
+            large_graph::tiled_graph_query,
+            large_graph::refresh_tiled_graph,
+            read_tiled_article,
+            tiled_reader_pages,
             setup::get_setup_info,
             setup::open_setup_document,
             list_bundles,

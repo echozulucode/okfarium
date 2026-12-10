@@ -39,7 +39,19 @@ function resolveRef(href,entry,index){
  const path=parts.join('/'), target=index.byPath.get(path)||(!/\.md$/i.test(path)?index.byPath.get(path+'.md')||index.byPath.get(path?path+'/index.md':'index.md'):undefined);
  return target?{...target,anchor}:null;
 }
-async function catalogIndex(id){
+let tiledIndex=null;
+async function catalogIndex(id,generation){
+ if(generation){
+  const key=JSON.stringify([id,generation]);
+  if(tiledIndex?.key!==key){
+   const saved={key,promise:invoke('tiled_reader_pages',{repoId:id,generation}).then(pages=>({
+    byPath:new Map(pages.map(p=>[p.path,p])),byId:new Map(),
+   }))};
+   tiledIndex=saved;
+   saved.promise.catch(()=>{if(tiledIndex===saved)tiledIndex=null});
+  }
+  return tiledIndex.promise;
+ }
  if(!bundleIndexes.has(id)){
   const promise=invoke('bundle_pages',{repoId:id}).then(pages=>{
    const byPath=new Map(),byId=new Map();
@@ -151,7 +163,7 @@ function renderArticle(raw,entry,index){
    const local=target.path===entry.path;
    if(local&&target.anchor){jumpHeading(target.anchor);return;}
    if(local)return;
-   await open({repo_id:entry.repo_id,repo:entry.repo,title:target.title,path:target.path},{anchor:target.anchor,follow:true});
+   await open({repo_id:entry.repo_id,repo:entry.repo,title:target.title,path:target.path,graphGeneration:entry.graphGeneration},{anchor:target.anchor,follow:true});
   };
  }
  byId('readDescription').textContent=cleanTitle(data.description);

@@ -5,8 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 mod mcp;
+#[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+mod graph_cli;
 use okfarium_core::VERSION;
-const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|explore|graph-json|graph-html] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
+const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|explore|graph-json|graph-html] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
 fn json(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v)
         .map(|s| s + "\n")
@@ -21,6 +23,12 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     }
     if cmd == "--version" {
         return Ok((0, format!("{VERSION}\n")));
+    }
+    if cmd == "graph-index" {
+        #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
+        return graph_cli::run(&args[1..]);
+        #[cfg(not(all(any(windows, target_os = "linux"), feature = "sqlite-index")))]
+        return Err("The shared graph index is unavailable in this configuration.".into());
     }
     if !matches!(
         cmd,

@@ -77,6 +77,13 @@ async function windowsPayload(id, file) {
   await cp(fixture,join(qa,'examples','bench-notes'),{recursive:true});
   run(process.execPath,['tests/desktop.mjs'],{env:{...process.env,OKFARIUM_EXTRACTED_RELEASE:qa,
     OKFARIUM_INSTALLED_HELP:help, OKFARIUM_EXPECTED_DESKTOP_VERSION:version}});
+  if (id === 'windows-small') {
+    const env = {...process.env, OKFARIUM_TILED_EXE: app, OKFARIUM_TILED_CLI: cli,
+      OKFARIUM_TILED_DENSE: '1', OKFARIUM_MAP_REAL: '0', OKFARIUM_TILED_CAPTURE: ''};
+    run(process.execPath, ['tests/tiled-desktop.mjs'], {env, timeout: 300000});
+    run(process.execPath, ['tests/group-map-desktop.mjs'], {env, timeout: 120000});
+    return 'Extracted Desktop and CLI/MCP passed, including the 6,000-concept Full Graph and Group map. Setup was not run.';
+  }
   return 'Extracted payload passed Desktop and CLI/MCP checks. Setup was not run.';
 }
 async function ubuntuLifecycle(file) {

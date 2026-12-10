@@ -311,6 +311,208 @@ fn field_string(v: &Value) -> Option<String> {
         .or_else(|| v.as_number().map(ToString::to_string))
 }
 
+// Legacy review and the exact store share the same local-reference policy.
+fn for_local_references(
+    links: &[(usize, String)],
+    fm: &Value,
+    modern: bool,
+    line_at: &dyn Fn(usize) -> usize,
+    line_of: &dyn Fn(&str) -> usize,
+    mut check: impl FnMut(&str, Option<&str>, usize),
+) {
+    for (offset, target) in links {
+        check(target, None, line_at(*offset));
+    }
+    for (key, v) in [
+        ("resource", &fm["resource"]),
+        ("computation", &fm["computation"]),
+        ("superseded_by", &fm["superseded_by"]),
+        ("executor.resource", &fm["executor"]["resource"]),
+        ("attester.resource", &fm["attester"]["resource"]),
+    ] {
+        if key == "superseded_by" && !modern {
+            continue;
+        }
+        if let Some(value) = nonempty(v) {
+            check(value, Some(key), line_of(key));
+        }
+    }
+    if let Some(sources) = fm["sources"].as_array() {
+        for (i, s) in sources.iter().enumerate() {
+            if let Some(v) = nonempty(&s["resource"]) {
+                if v.contains(char::is_whitespace)
+                    && !v.starts_with(['.', '/'])
+                    && !v.starts_with("references/")
+                    && !SOURCE_PATH.is_match(v)
+                {
+                    continue;
+                }
+                let key = format!("sources[{i}].resource");
+                check(v, Some(&key), line_of(&key));
+            }
+        }
+    }
+}
+
+fn graph_page(path: &str, title: &str, kind: &str, fm: &Value) -> Value {
+    json!({"path":path,"title":clip(title,200),"type":if kind=="index"{"Index".into()}else{clip(nonempty(&fm["type"]).unwrap(),100)},"kind":kind})
+}
+
+fn graph_kind(path: &str, fm: &Value) -> Option<&'static str> {
+    match path.rsplit('/').next() {
+        Some("index.md") => Some("index"),
+        Some("log.md") => None,
+        _ => nonempty(&fm["type"]).map(|_| "concept"),
+    }
+}
+
+fn graph_title<'a>(base: &'a str, md: &'a Markdown, fm: &'a Value) -> &'a str {
+    nonempty(&fm["title"])
+        .or_else(|| {
+            md.heading
+                .first()
+                .map(|h| h.1.as_str())
+                .filter(|t| !t.is_empty())
+        })
+        .unwrap_or(base)
+}
+
+fn link_kind(is_index: bool, to: &str, field: Option<&str>) -> &'static str {
+    if is_index || to.rsplit('/').next() == Some("index.md") {
+        "contents"
+    } else if field == Some("superseded_by") {
+        "replacement"
+    } else if field.is_some_and(|x| x.starts_with("sources[")) {
+        "evidence"
+    } else {
+        "reference"
+    }
+}
+
+#[cfg(feature = "sqlite-index")]
+pub(crate) use exact::ProjectionPolicy;
+
+#[cfg(feature = "sqlite-index")]
+mod exact {
+    use super::*;
+
+    pub(crate) struct ProjectionPolicy {
+        pub version: Option<String>,
+        modern: bool,
+    }
+
+    impl ProjectionPolicy {
+        pub fn new(root_index: Option<&str>) -> Self {
+            let version = root_index.and_then(|s| field_string(&front(s).1["okf_version"]));
+            let modern = root_index.is_none() || !matches!(version.as_deref(), None | Some("0.2"));
+            Self { version, modern }
+        }
+
+        pub fn source<'a>(&self, path: &'a str, raw: &'a str) -> ProjectionSource<'a> {
+            let (body, fm, first_line, err) = front(raw);
+            let base = path.rsplit('/').next().unwrap_or(path);
+            let open = raw.starts_with("---\n") || raw.starts_with("---\r\n");
+            let md = if path.ends_with(".md")
+                && err.is_none()
+                && (open || self.modern || matches!(base, "index.md" | "log.md"))
+            {
+                Some(markdown(body))
+            } else {
+                None
+            };
+            ProjectionSource {
+                path,
+                raw,
+                body,
+                fm,
+                first_line,
+                md,
+                modern: self.modern,
+            }
+        }
+    }
+
+    pub(crate) struct ProjectionSource<'a> {
+        path: &'a str,
+        raw: &'a str,
+        body: &'a str,
+        fm: Value,
+        first_line: usize,
+        md: Option<Markdown>,
+        modern: bool,
+    }
+
+    impl ProjectionSource<'_> {
+        pub fn page(&self) -> Option<Value> {
+            let md = self.md.as_ref()?;
+            let kind = graph_kind(self.path, &self.fm)?;
+            let base = self.path.rsplit('/').next().unwrap_or(self.path);
+            Some(graph_page(
+                self.path,
+                graph_title(base, md, &self.fm),
+                kind,
+                &self.fm,
+            ))
+        }
+
+        // Reports resolved candidates and source locations, including those whose
+        // targets aren't projected pages. The store filters via its page inventory.
+        pub fn references(
+            &self,
+            paths: &HashSet<&str>,
+            mut visit: impl FnMut(Option<(&str, &str, usize, Option<&str>)>) -> Result<()>,
+            mut unresolved: impl FnMut(),
+        ) -> Result<()> {
+            let Some(md) = &self.md else { return Ok(()) };
+            let kind = graph_kind(self.path, &self.fm);
+            let offsets = self
+                .body
+                .bytes()
+                .enumerate()
+                .filter_map(|(i, b)| (b == b'\n').then_some(i))
+                .collect::<Vec<_>>();
+            let line_at = |o| self.first_line + offsets.partition_point(|&n| n < o);
+            let line_of = |f: &str| field_line(self.raw, f, self.first_line);
+            let mut result = Ok(());
+            for_local_references(
+                &md.links,
+                &self.fm,
+                self.modern,
+                &line_at,
+                &line_of,
+                |value, field, line| {
+                    if result.is_err() {
+                        return;
+                    }
+                    result = visit(None);
+                    if result.is_err() {
+                        return;
+                    }
+                    match resolve(self.path, value, paths, field.is_some() && !self.modern) {
+                        Resolution::Resolved(to, _)
+                            if kind.is_some()
+                                && to.ends_with(".md")
+                                && to.rsplit('/').next() != Some("log.md") =>
+                        {
+                            result = visit(Some((
+                                &to,
+                                link_kind(kind == Some("index"), &to, field),
+                                line,
+                                field,
+                            )));
+                        }
+                        Resolution::Encoding | Resolution::Outside | Resolution::Missing => {
+                            unresolved()
+                        }
+                        _ => {}
+                    }
+                },
+            );
+            result
+        }
+    }
+}
+
 pub fn inspect(input: &Input) -> (Value, Value) {
     inspect_impl(input, false)
 }
@@ -609,31 +811,18 @@ fn inspect_impl(input: &Input, unpaged: bool) -> (Value, Value) {
                 &mut add,
             );
         }
-        let kind = if is_index {
-            Some("index")
-        } else if !is_log && nonempty(&fm["type"]).is_some() {
-            concepts += 1;
-            Some("concept")
-        } else {
-            None
-        };
+        let kind = graph_kind(path, &fm);
         if let Some(kind) = kind {
-            let title = nonempty(&fm["title"])
-                .or_else(|| {
-                    md.heading
-                        .first()
-                        .map(|h| h.1.as_str())
-                        .filter(|t| !t.is_empty())
-                })
-                .unwrap_or(base);
-            pages.push(json!({"path":path,"title":clip(title,200),"type":if is_index{"Index".into()}else{clip(nonempty(&fm["type"]).unwrap(),100)},"kind":kind}));
+            let title = graph_title(base, &md, &fm);
+            pages.push(graph_page(path, title, kind, &fm));
             if kind == "concept" {
-                wiki_pages.push((path, title.to_string(), md.wikis));
+                concepts += 1;
+                wiki_pages.push((path, title.to_string(), md.wikis.clone()));
             }
         }
         let mut evidence_sha = None;
         let mut evidence_lines = None;
-        let mut check = |value: &str, field: Option<&str>, line: usize| {
+        let check = |value: &str, field: Option<&str>, line: usize| {
             match resolve(path, value, &paths, field.is_some() && !modern) {
                 Resolution::Skip => return,
                 Resolution::Encoding => add(
@@ -682,15 +871,7 @@ fn inspect_impl(input: &Input, unpaged: bool) -> (Value, Value) {
                         if links.len() >= MAX_LINKS {
                             omitted += 1;
                         } else {
-                            let label = if is_index || to.rsplit('/').next() == Some("index.md") {
-                                "contents"
-                            } else if field == Some("superseded_by") {
-                                "replacement"
-                            } else if field.is_some_and(|x| x.starts_with("sources[")) {
-                                "evidence"
-                            } else {
-                                "reference"
-                            };
+                            let label = link_kind(is_index, &to, field);
                             let excerpt = evidence_lines
                                 .get_or_insert_with(|| raw.lines().collect::<Vec<_>>())
                                 .get(line.saturating_sub(1))
@@ -725,38 +906,7 @@ fn inspect_impl(input: &Input, unpaged: bool) -> (Value, Value) {
                 );
             }
         };
-        for (offset, target) in md.links {
-            check(&target, None, line_at(offset));
-        }
-        for (key, v) in [
-            ("resource", &fm["resource"]),
-            ("computation", &fm["computation"]),
-            ("superseded_by", &fm["superseded_by"]),
-            ("executor.resource", &fm["executor"]["resource"]),
-            ("attester.resource", &fm["attester"]["resource"]),
-        ] {
-            if key == "superseded_by" && !modern {
-                continue;
-            }
-            if let Some(value) = nonempty(v) {
-                check(value, Some(key), line_of(key));
-            }
-        }
-        if let Some(sources) = fm["sources"].as_array() {
-            for (i, s) in sources.iter().enumerate() {
-                if let Some(v) = nonempty(&s["resource"]) {
-                    if v.contains(char::is_whitespace)
-                        && !v.starts_with(['.', '/'])
-                        && !v.starts_with("references/")
-                        && !SOURCE_PATH.is_match(v)
-                    {
-                        continue;
-                    }
-                    let key = format!("sources[{i}].resource");
-                    check(v, Some(&key), line_of(&key));
-                }
-            }
-        }
+        for_local_references(&md.links, &fm, modern, &line_at, &line_of, check);
     }
     if concepts == 0 {
         add(
@@ -880,8 +1030,16 @@ fn inspect_impl(input: &Input, unpaged: bool) -> (Value, Value) {
         };
     let snapshot = input.snapshot();
     let total = diag.len();
-    let offset = if unpaged { 0 } else { input.offset.unwrap_or(0) };
-    let limit = if unpaged { diag.len() } else { input.limit.unwrap_or(100) };
+    let offset = if unpaged {
+        0
+    } else {
+        input.offset.unwrap_or(0)
+    };
+    let limit = if unpaged {
+        diag.len()
+    } else {
+        input.limit.unwrap_or(100)
+    };
     let graph = json!({"schemaVersion":"okfarium-graph/1","name":pages.iter().find(|p|p["path"]=="index.md").and_then(|p|p["title"].as_str()).unwrap_or("OKF snapshot"),"snapshot":snapshot,"provenance":origin,"version":version,"asOf":input.as_of,"conformant":conformant,"reviewStatus":status,"capture":capture,"pages":pages,"links":links,"omittedOccurrences":omitted});
     let mut limitations = vec![
         "Review uses captured file strings. A local capture receipt covers Markdown only, not asset bytes. The completeness of caller-supplied snapshots, Git revision, external sources, executable examples and human approval are not verified.",

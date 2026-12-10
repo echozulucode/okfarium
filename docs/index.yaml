@@ -1,5 +1,17 @@
 version: 1
 documents:
+  - path: release-0.1.6.md
+    purpose: Candidate evidence and publication gates for 0.1.6
+  - path: releases/0.1.6.md
+    purpose: User-facing changes since OKFarium 0.1.5
+  - path: large-graph-desktop.md
+    purpose: Local tiled Full Graph design, test results, and how to run it
+  - path: large-graph-index.md
+    purpose: Exact graph storage contract, reproduction steps, and Windows evidence
+  - path: large-graph-10x-plan.md
+    purpose: Large Full Graph architecture and acceptance gates
+  - path: large-graph-spike.md
+    purpose: Reproducing the Windows graph cutoffs and transport spike
   - path: release-verification.md
     purpose: Installer verification command and evidence collection
   - path: initial-release-review.md

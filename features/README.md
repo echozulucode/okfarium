@@ -8,6 +8,8 @@ The Gherkin describes externally visible behavior. It does not drive the existin
 | Find exact pages | [Find bundle pages](find_bundle_pages.feature) | `tests/native-parity.test.mjs`, `tests/desktop.mjs`; add same-title across roots |
 | Read and follow references | [Read concept articles](read_concept_articles.feature) | `tests/desktop.mjs`; add unavailable reference, source and scroll restore cases |
 | Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; saved import and graph controls are exercised after the picker boundary |
+| Build and read the exact graph index | [Exact graph index](exact_graph_index.feature) | Rust storage tests; local CLI and independent dense fixture verification with scripts/check-exact-graph.mjs |
+| Explore large graphs | [Large graph scale](large_graph_scale.feature) | Rust geometry tests and native WebView checks; the installer gate runs tests/tiled-desktop.mjs and tests/group-map-desktop.mjs against the extracted small setup payload |
 | Verify capture scope | [Verify capture scope](verify_capture_scope.feature) | Native CLI/MCP contract tests; Desktop uses the shared capture receipt |
 | Validate structure and evidence | [Review bundle quality](review_bundle_quality.feature) | `native/tests/core_contract.rs`, frozen parity and public test fixtures |
 | Script local reports and exports | [Automate bundle workflows](automate_bundle_workflows.feature) | `tests/native-parity.test.mjs`; add operational status and offline export navigation |

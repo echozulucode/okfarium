@@ -1,9 +1,19 @@
 [package]
 name = "okfarium-desktop"
 license = "Apache-2.0"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 publish = false
+
+default-run = "okfarium-desktop"
+
+[features]
+graph-scale-spike = []
+
+[[bin]]
+name = "graph-scale-spike"
+path = "src/graph_scale_spike.rs"
+required-features = ["graph-scale-spike"]
 
 [build-dependencies]
 tauri-build = { version = "=2.7.1", features = [] }

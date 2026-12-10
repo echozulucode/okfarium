@@ -9,6 +9,13 @@ Feature: Find bundle pages
     When the reader searches for a distinctive term from a page
     Then the matching page appears with its title and location
 
+  Scenario: Explain a keyword match on a Library card
+    Given a concept has authored tags and a matching sentence in its article
+    When the reader searches for a keyword in that sentence
+    Then the card shows the title and authored tags
+    And the matching sentence highlights the keyword
+    And its category accent matches the category in Full Graph
+
   Scenario: Find matches across open bundles
     Given multiple bundles contain pages about cold starts
     When the Desktop reader searches all open bundles

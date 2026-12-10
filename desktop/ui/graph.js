@@ -6,11 +6,9 @@ function receive(event) {
  window.removeEventListener('message',receive);
  'use strict';
 const $=id=>document.getElementById(id), d=event.data.data, ns='http://www.w3.org/2000/svg';
-const colors=['#67e5bf','#8eb5ff','#ffc27d','#d8abff','#f596b1','#bae57e','#75d9f5','#ffa890','#97e0de','#d2bef8','#ffdb82','#a9c7ff'];
 const concept=d.pages.filter(p=>p.kind==='concept').sort((a,b)=>a.path.localeCompare(b.path));
-const directory=p=>p.path.includes('/')?p.path.split('/')[0]:'(root)';
-const name=g=>g==='(root)'?'Bundle root':g.replace(/-/g,' ').replace(/^./,s=>s.toUpperCase());
-const topics=new Map(), by=new Map(); for(const p of concept){const key=directory(p); if(!topics.has(key))topics.set(key,{key,nodes:[],edges:new Map(),color:colors[topics.size%colors.length]});p.group=topics.get(key);p.group.nodes.push(p);p.edges=[];by.set(p.path,p)}
+const {key:categoryKey,name,color}=bundleCategory;
+const topics=new Map(), by=new Map(); for(const p of concept){const key=categoryKey(p.path); if(!topics.has(key))topics.set(key,{key,nodes:[],edges:new Map(),color:color(key)});p.group=topics.get(key);p.group.nodes.push(p);p.edges=[];by.set(p.path,p)}
 const raw=d.links.filter(e=>e.kind!=='contents'&&by.has(e.from)&&by.has(e.to)), edgeIndex=new Map();
 for(const e of raw){const key=JSON.stringify([e.from,e.to,e.kind]);if(!edgeIndex.has(key)){const edge={a:by.get(e.from),b:by.get(e.to),kind:e.kind,occ:[]};edgeIndex.set(key,edge);edge.a.edges.push(edge);if(edge.b!==edge.a)edge.b.edges.push(edge)}edgeIndex.get(key).occ.push(e)}
 const edges=[...edgeIndex.values()], groups=[...topics.values()];
