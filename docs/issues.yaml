@@ -6,7 +6,7 @@ issues:
     trace_link: large-graph-desktop.md
     status: open
     next_action: Recheck the original bundle in the local tiled view and qualify the exact Windows and Ubuntu packages.
-    local_status: The local Windows build passed both old live cutoffs and the dense functional fixture; installed apps are unchanged.
+    local_status: The extracted 0.1.6 Windows payload passed both old live cutoffs and the dense functional fixture; the host install was not changed.
     history:
       - 2026-12-10: A separate exact SQLite cache passed storage checks. Desktop still uses the old renderer and cutoff.
   - id: OKF-I008
@@ -16,7 +16,7 @@ issues:
     trace_link: large-graph-desktop.md
     status: open
     next_action: Confirm the approved circular view in the candidate package; retain the small graph and optional Group map.
-    local_status: MATLAB WebView2 opens Full Graph with circular clusters, animated group focus, and direct concept selection; Group map is still optional. Game Development still uses the small graph.
+    local_status: The exact 0.1.6 Windows payload passed MATLAB circular cluster selection and Game Development small-graph navigation. Group map is still optional.
   - id: OKF-I005
     title: Actual Windows Setup lifecycle remains unverified
     observed: Both extracted payloads pass automated smoke tests; the four clean-VM receipts are missing.

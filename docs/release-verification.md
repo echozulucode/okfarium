@@ -25,6 +25,8 @@ Before and after Setup, run the read-only PowerShell 7 helper in the **guest**. 
 
 Use the real Start shortcut and folder picker. In the guest, with the QA checkout and Node dependencies available, verify the installed native CLI using `node scripts/test-installed-cli.mjs PATH-TO-INSTALLED-OKFARIUM`; that runs real stdio calls and reads the graph body. Record the installer exit code and verify the actual Desktop and CLI versions. For WIN-04, add Bench Notes in the old app with the real folder picker, exit the app and record the settings and fixture hashes. Repeat those hashes after Setup but before first launch, after checking the restored bundle from Start, and again after uninstall for the fixture. Leave app-data cleanup unchecked and verify the programs were removed. The test is incomplete unless the new app reopens the bundle without adding it again.
 
+As a supplemental compatibility check, extract the current and previous Desktop executables and run node tests/desktop-bundle-persistence.mjs CURRENT-DESKTOP.exe PREVIOUS-DESKTOP.exe. The test opens the same synthetic saved registry with each binary and checks the registry and source file bytes. It does not run Windows Setup or the real folder picker and does not satisfy WIN-04.
+
 Write one JSON receipt per scenario into `dist/release-qa/<scenario-id>.json`. The following field list uses placeholders; populate it from observed evidence, never from expectations.
 
 - Common: `schema: "okfarium-windows-qa/1"`, `caseId`, `artifactSha256`, `recordedUtc` (ISO UTC), `platform: "Windows x64"`, `osBuild`, `environment: "disposable-vm"`, `account: "standard-user"`, `setupExitCode`, `startedFromMenu`, `openedFictionalBundle`, `installedDesktopVersion`, `installedCliVersion`, `installedCliMcpSmokePassed`.

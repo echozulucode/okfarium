@@ -2,6 +2,12 @@
 
 [Public release notes for 0.1.6](releases/0.1.6.md).
 
+## Windows candidate evidence
+
+- Rust core and Desktop tests and the 22 Node tests passed. The small Windows installer payload passed Desktop and CLI/MCP smoke, including an offline graph-body read and optional Group map.
+- The exact extracted app passed both previous cutoffs, the dense 6,000-concept workflow, and the read-only MATLAB/Game Dev comparison. The packaged CLI independently verified all 60,000 distinct concept edges and 65,000 source occurrences. One run took 20.1 s on a freshly generated fixture and 35.6 ms to reopen; this is not a latency percentile.
+- The extracted 0.1.5 and 0.1.6 Desktop binaries both reopened an isolated saved bundle, leaving the registry and source file unchanged. This checks settings compatibility only. The optional native-menu automation stopped when the test lost window focus; the real Setup and folder picker still require the clean Windows VM checks.
+
 ## Candidate checklist
 
 Target artifacts: Windows x64 small and offline NSIS setups, Ubuntu 24.04 amd64 DEB (and separate local headless image). Build checksums alongside installers. Start with the small Windows setup when WebView2 is already installed; pick the full offline setup when there is no runtime and no internet. See [installer guide](desktop-installers.md).
