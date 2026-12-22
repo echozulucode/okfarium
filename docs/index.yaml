@@ -1,5 +1,9 @@
 version: 1
 documents:
+  - path: release-0.1.7.md
+    purpose: Patch release evidence and remaining gates
+  - path: releases/0.1.7.md
+    purpose: User-facing changes since OKFarium 0.1.6
   - path: release-0.1.6.md
     purpose: Candidate evidence and publication gates for 0.1.6
   - path: releases/0.1.6.md

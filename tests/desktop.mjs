@@ -57,6 +57,10 @@ try{
  await setupButton.click();
  const setup=p.getByRole('dialog',{name:'About & Setup'});
  await setup.waitFor();
+ // The modal opens before get_setup_info returns. Wait for its completion,
+ // not just the visible dialog; keep the exact version and cache assertions.
+ await p.waitForFunction(()=>{const status=document.querySelector('#setupStatus');return status.hidden||status.classList.contains('setup-error')});
+ assert.equal(await p.locator('#setupStatus').isHidden(),true,await p.locator('#setupStatus').textContent());
  const versionShown=await setup.locator('#desktopVersion').textContent();
  assert.match(versionShown,/^\d+\.\d+\.\d+/);
  if(process.env.OKFARIUM_EXPECTED_DESKTOP_VERSION)assert.equal(versionShown,process.env.OKFARIUM_EXPECTED_DESKTOP_VERSION);

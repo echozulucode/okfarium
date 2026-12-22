@@ -1,6 +1,6 @@
 # OKFarium candidate status
 
-The local **0.1.6** candidate is built and not published. Both Windows payloads and the offline Ubuntu upgrade passed; the clean Windows Setup receipts remain open. See [0.1.6 release notes and acceptance](release-0.1.6.md). The [0.1.5 review](initial-release-review.md) and earlier entries below are historical.
+The **0.1.7** patch candidate is built. All automated package checks passed, including both Windows extracted payloads and Ubuntu 0.1.6 upgrade/uninstall. The clean Windows Setup receipts and named-client qualification remain open; draft staging can proceed, not an unconditional stable sign-off. See [0.1.7 release notes and acceptance](release-0.1.7.md). The [0.1.5 review](initial-release-review.md) and earlier entries below are historical.
 
 The [installer gate](release-verification.md) now runs extracted Windows smoke tests and an offline Ubuntu package lifecycle. Four Windows Setup scenarios require individual clean-VM receipts. This is local release evidence, not publication approval.
 
