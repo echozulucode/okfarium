@@ -19,13 +19,13 @@ default = ["cli", "sqlite-index"]
 cli = ["dep:rmcp", "dep:tokio"]
 
 [dependencies]
-rusqlite = { version = "=0.40.2", features = ["bundled"], optional = true }
+rusqlite = { version = "=0.44.0", features = ["bundled"], optional = true }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 percent-encoding = "2.3"
-pulldown-cmark = { version = "=0.13.0", default-features = false }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 regex = "1"
-rmcp = { version = "=3.5.1", default-features = false, features = ["base64", "macros", "server", "transport-io"], optional = true }
+rmcp = { version = "=3.9.0", default-features = false, features = ["base64", "macros", "server", "transport-io"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "=0.10.0"

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {copyFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
@@ -25,6 +26,22 @@ test('CLI works from another working directory and reports snapshot-consistent r
  assert.equal(s.results[0].path,'concepts/cold-start.md');
  assert.match(run(['get',demo,'concepts/cold-start.md','--raw'],options),/one observation/);
  assert.match(run(['graph',demo,'--format','html'],options),/Content-Security-Policy/);
+});
+test('Full Graph CSP authorizes exactly the emitted program and keeps graph JSON separate',()=>{
+ const html=run(['graph',demo,'--format','html']);
+ const marker='<script id="payload" type="application/json">';
+ const parts=html.split(marker);
+ assert.equal(parts.length,2);
+ const [payload,program,tail]=parts[1].split('</script>');
+ assert.equal(tail.trim(),'</html>');
+ const graph=JSON.parse(payload);
+ assert.equal(graph.schemaVersion,'okfarium-graph/1');
+ assert.equal(graph.pages.filter(p=>p.kind==='concept').length,2);
+ assert.ok(program.trimStart().startsWith('<script>'));
+ const body=program.trimStart().slice('<script>'.length);
+ assert.ok(body.trim().length>0);
+ const hash=createHash('sha256').update(body).digest('base64');
+ assert.ok(parts[0].includes("script-src 'sha256-"+hash+"';"));
 });
 test('broken references are findings and unsafe or invalid inputs are not accepted',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'okfarium broken '));

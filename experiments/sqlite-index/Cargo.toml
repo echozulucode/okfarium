@@ -7,4 +7,4 @@ license = "Apache-2.0"
 
 [dependencies]
 okfarium-native = { path = "../../native", default-features = false }
-rusqlite = { version = "=0.40.2", features = ["bundled"] }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }

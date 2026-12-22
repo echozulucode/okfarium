@@ -39,9 +39,14 @@ export function checkGraphCapacity(graph: OkfGraph) {
 }
 
 const browserTemplate = template.replace(/\r\n?/g, '\n');
-const script = /<script>([\s\S]*?)<\/script>/.exec(browserTemplate)?.[1];
-if (script === undefined) throw new Error('Full Graph script is missing.');
-const scriptHash = createHash('sha256').update(script, 'utf8').digest('base64');
+// Hash the fixed program before inserting any graph data. The JSON payload
+// has its own attributed script tag and is never part of the program.
+const programParts = browserTemplate.split('<script>');
+const programEnd = programParts[1]?.indexOf('</script>') ?? -1;
+if (programParts.length !== 2 || programEnd <= 0) {
+  throw new Error('Expected one inline program in the Full Graph template.');
+}
+const scriptHash = createHash('sha256').update(programParts[1].slice(0, programEnd), 'utf8').digest('base64');
 
 export function renderFullGraph(graph: OkfGraph): string {
   checkGraphCapacity(graph);
