@@ -15,6 +15,7 @@ pub mod cache_runtime;
 pub mod sqlite_index;
 
 pub mod discovery;
+pub mod insights;
 mod maintenance;
 pub mod ranking;
 mod review;

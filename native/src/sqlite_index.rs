@@ -340,6 +340,22 @@ impl Store {
         })
     }
 
+    /// Reopen a pinned generation for analyses that need the original frontmatter.
+    pub fn analysis_input(&self, generation: &str) -> Result<Input> {
+        let (as_of, capture) = self.query(Some(generation), |_, _, snapshot, receipt| {
+            Ok((snapshot.as_of, receipt))
+        })?;
+        Ok(Input {
+            files: self.files(generation)?,
+            as_of,
+            capture: Some(capture),
+            declared_revision: None,
+            expected_snapshot: None,
+            limit: None,
+            offset: None,
+        })
+    }
+
     pub fn files(&self, generation: &str) -> Result<Vec<crate::File>> {
         self.query(Some(generation), |conn, seq, _, _| {
             let mut q =

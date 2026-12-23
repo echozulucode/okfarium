@@ -8,7 +8,7 @@ use std::{
 mod graph_cli;
 mod mcp;
 use okfarium_core::VERSION;
-const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|maintenance|explore|graph-json|graph-html] [--offset N] [--limit N] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --saved\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
+const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|maintenance|explore|graph-json|graph-html] [--offset N] [--limit N] [--indexed [--generation ID]]\n  okfarium facts|health <folder-or-snapshot.json> [--as-of DATE] [--offset N] [--limit N] [--indexed [--generation ID]]\n  health options: [--small N] [--large N] [--link-reasons]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --saved\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
 fn json(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v)
         .map(|s| s + "\n")
@@ -32,7 +32,15 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     }
     if !matches!(
         cmd,
-        "search" | "get" | "validate" | "graph" | "mcp" | "index-status" | "index-refresh"
+        "search"
+            | "get"
+            | "validate"
+            | "graph"
+            | "facts"
+            | "health"
+            | "mcp"
+            | "index-status"
+            | "index-refresh"
     ) {
         return Err("Unknown command. See --help.".into());
     }
@@ -44,6 +52,9 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     let mut format = None;
     let mut limit = None;
     let mut offset = None;
+    let mut small = None;
+    let mut large = None;
+    let mut reasons = false;
     let mut raw = false;
     let mut indexed = false;
     let mut generation = None;
@@ -70,18 +81,31 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
                 ("mcp", "saved") if inline.is_none() && !saved => saved = true,
                 ("mcp", "bundle") => roots.push(PathBuf::from(take()?)),
                 ("validate" | "graph", "format") if format.is_none() => format = Some(take()?),
-                ("validate" | "graph", "as-of") if as_of.is_none() => {
+                ("health", "small") if small.is_none() => {
+                    small = Some(take()?.parse::<usize>().map_err(|_| "Invalid --small.")?)
+                }
+                ("health", "large") if large.is_none() => {
+                    large = Some(take()?.parse::<usize>().map_err(|_| "Invalid --large.")?)
+                }
+                ("health", "link-reasons") if inline.is_none() && !reasons => reasons = true,
+                ("validate" | "graph" | "facts" | "health", "as-of") if as_of.is_none() => {
                     as_of = Some(take()?.to_owned())
                 }
-                ("validate", "offset") if offset.is_none() => {
+                ("validate" | "facts" | "health", "offset") if offset.is_none() => {
                     offset = Some(take()?.parse::<usize>().map_err(|_| "Invalid --offset.")?)
                 }
-                ("search" | "validate", "limit") if limit.is_none() => {
+                ("search" | "validate" | "facts" | "health", "limit") if limit.is_none() => {
                     limit = Some(take()?.parse::<usize>().map_err(|_| "Invalid --limit.")?)
                 }
                 ("get", "raw") if inline.is_none() && !raw => raw = true,
-                ("validate" | "graph", "indexed") if inline.is_none() && !indexed => indexed = true,
-                ("search" | "get" | "validate" | "graph", "generation") if generation.is_none() => {
+                ("validate" | "graph" | "facts" | "health", "indexed")
+                    if inline.is_none() && !indexed =>
+                {
+                    indexed = true
+                }
+                ("search" | "get" | "validate" | "graph" | "facts" | "health", "generation")
+                    if generation.is_none() =>
+                {
                     let g = take()?;
                     if g.len() != 64
                         || !g
@@ -123,7 +147,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     {
         return Err("Wrong arguments. See --help.".into());
     }
-    if cmd == "validate" && (limit.is_some() || offset.is_some()) {
+    if matches!(cmd, "validate" | "facts" | "health") && (limit.is_some() || offset.is_some()) {
         if limit.is_some_and(|n| !(1..=1000).contains(&n)) {
             return Err("Use --limit 1–1000.".into());
         }
@@ -131,6 +155,26 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
             return Err("Pagination requires a review format.".into());
         }
     }
+    let mut opts = okfarium_core::insights::Health::default();
+    if let Some(n) = small {
+        opts.small = n
+    }
+    if let Some(n) = large {
+        opts.large = n
+    }
+    opts.reasons = reasons;
+    opts.validate()?;
+    let analyze = |input: &Input, g: Option<&str>| -> Result<(u8, String)> {
+        let report = okfarium_core::insights::report(
+            input,
+            g,
+            (cmd == "health").then_some(opts),
+            as_of.as_deref(),
+            offset.unwrap_or(0),
+            limit,
+        )?;
+        Ok((0, json(&report)?))
+    };
     let path = Path::new(pos[0]);
     let resolved;
     let path = if path.is_dir() {
@@ -141,12 +185,13 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     };
     let maintenance = matches!(cmd, "index-status" | "index-refresh");
     let explicit_index = maintenance || indexed || generation.is_some();
-    if generation.is_some() && matches!(cmd, "validate" | "graph") && !indexed {
+    if generation.is_some() && matches!(cmd, "validate" | "graph" | "facts" | "health") && !indexed
+    {
         return Err(
             "Use --indexed when selecting an indexed graph or validation generation.".into(),
         );
     }
-    if indexed && as_of.is_some() {
+    if indexed && as_of.is_some() && !matches!(cmd, "facts" | "health") {
         return Err(
             "Use direct validation or graph with --as-of, or remove --as-of when using --indexed."
                 .into(),
@@ -185,6 +230,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         };
         let g = Some(id.as_str());
         return match cmd {
+            "facts" | "health" => analyze(&store.analysis_input(&id)?, g),
             "search" => {
                 let mut v = store.search(g, pos[1], limit.unwrap_or(30))?;
                 v["freshness"] = serde_json::json!("not-verified");
@@ -245,7 +291,10 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
             },
         ));
     }
-    let mut input = load(path, as_of)?;
+    let mut input = load(path, as_of.clone())?;
+    if matches!(cmd, "facts" | "health") {
+        return analyze(&input, None);
+    }
     if cmd == "validate" && format == Some("maintenance") {
         let report = okfarium_core::maintenance_issues(&input, offset.unwrap_or(0), limit);
         return Ok((u8::from(report["conformant"] != true), json(&report)?));

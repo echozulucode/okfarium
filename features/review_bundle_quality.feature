@@ -62,3 +62,10 @@ Feature: Review bundle quality
     Given a bundle has more findings than one report lists
     When the maintainer asks the command line for the next findings
     Then the remaining findings are listed for the same snapshot
+
+  Scenario: Inspect trust and health without changing the verdict
+    Given an author revised a page after human verification
+    And only its own links and navigation pages point to it
+    When an assistant requests facts and health
+    Then the page is unverified and orphaned
+    And optional link advice and category thresholds do not affect validation

@@ -46,7 +46,7 @@ test('indexed stdio starts without building and shares a refresh with CLI across
     });
     // Discovery succeeds even with an unavailable source (cannot have captured it).
     const absent=await launch(join(root,'not present'));
-    assert.equal((await absent.listTools()).tools.length,8);
+    assert.equal((await absent.listTools()).tools.length,10);
     assert.equal((await call(absent,'list_bundles')).bundles[0].indexStatus,'unavailable');
     await absent.close();
     const active=await Promise.all(Array.from({length:8},()=>launch()));

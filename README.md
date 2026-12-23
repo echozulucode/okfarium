@@ -103,3 +103,16 @@ A root **index.md** takes precedence. Otherwise a single subfolder with **okf_ve
 JSON and HTML review pages accept a zero-based offset and a limit of 1–1000 (default 100). Follow **pagination.nextOffset** until null. The maintenance format returns all findings and every omitted entry unless you request a page. **files** groups issues by relative path. Each issue includes an ID, ruleId, category, message, remediation and line (null when unavailable). IDs use path, rule, field, evidence and occurrence number. An edit to the evidence or a rename can change an ID.
 
 Compare **snapshot.captureDigest** and **asOf** before combining maintenance pages. For indexed runs pass **--indexed --generation ID** to keep the same saved snapshot. After a refused refresh use direct validation for the current files. The saved generation still describes the earlier complete capture. Advice never changes the conformance verdict. OKFarium does not apply repairs.
+
+### Page facts and health
+
+~~~powershell
+okfarium facts ./examples/bench-notes
+okfarium health ./examples/bench-notes --small 2 --large 50 --as-of 2026-12-23
+~~~
+
+Both commands return all rows by default. Use **--offset** and **--limit** (1–1000) for pages, or **--indexed --generation ID** for a retained snapshot. Check capture status before treating counts as complete. Link counts include repeated resolved occurrences and navigation links. An orphan has no incoming link from another concept. Index links and self-links do not prevent an orphan finding.
+
+Trust follows [OKF 0.3 section 5.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md). **reviewDate** is the most recent current verification in the highest qualifying tier. Earlier verification history cannot promote a revised page. Categories count concepts in each top-level folder, including subfolders. The small and large thresholds are inclusive. Health checks also flag drafts, unverified concepts and pages whose stale_after date has arrived.
+
+Use **--link-reasons** to flag resolved concept links without explanatory text after the closing parenthesis on the same line. This heuristic is off by default. Health findings are advisory and never change validation.

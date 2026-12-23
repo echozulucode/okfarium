@@ -86,7 +86,7 @@ test('native MCP supports real stdio, typed arguments, bounded resources and CLI
  const protocol=[];c.onerror=e=>protocol.push(String(e));
  try{
   await c.connect(t);
-  assert.deepEqual((await c.listTools()).tools.map(x=>x.name),['list_bundles','search','read_page','validate','maintenance_issues','graph']);
+  assert.deepEqual((await c.listTools()).tools.map(x=>x.name),['list_bundles','search','read_page','validate','maintenance_issues','page_facts','bundle_health','graph']);
   const bundle='bundle-1';
   const hits=await c.callTool({name:'search',arguments:{bundle,query:'Cold Start'}});
   const p=await c.callTool({name:'read_page',arguments:{bundle,path:hits.structuredContent.results[0].path}});

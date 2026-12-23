@@ -389,10 +389,8 @@ fn link_kind(is_index: bool, to: &str, field: Option<&str>) -> &'static str {
     }
 }
 
-#[cfg(feature = "sqlite-index")]
 pub(crate) use exact::ProjectionPolicy;
 
-#[cfg(feature = "sqlite-index")]
 mod exact {
     use super::*;
 
@@ -443,6 +441,9 @@ mod exact {
     }
 
     impl ProjectionSource<'_> {
+        pub(crate) fn metadata(&self) -> &Value {
+            &self.fm
+        }
         pub fn page(&self) -> Option<Value> {
             let md = self.md.as_ref()?;
             let kind = graph_kind(self.path, &self.fm)?;
@@ -511,6 +512,22 @@ mod exact {
             result
         }
     }
+}
+
+pub(crate) fn valid_actor(v: &Value, modern: bool) -> bool {
+    v.as_str().is_some_and(|s| {
+        if s.contains(char::is_whitespace) {
+            return false;
+        }
+        let uri = s.split_once(':').is_some_and(|(a, b)| {
+            !a.is_empty()
+                && !b.is_empty()
+                && (modern || a == "human" || a == "process")
+                && (!a.contains('/') && !b.starts_with(':'))
+        });
+        let area = s.split('/').collect::<Vec<_>>();
+        uri || (area.len() == 2 && area.iter().all(|s| !s.is_empty()))
+    })
 }
 
 pub fn inspect(input: &Input) -> (Value, Value) {
@@ -1165,21 +1182,7 @@ fn concept_findings(c: ConceptReview<'_, '_>, add: &mut Add<'_>) {
             );
         }
     }
-    let actor = |v: &Value| {
-        v.as_str().is_some_and(|s| {
-            if s.contains(char::is_whitespace) {
-                return false;
-            }
-            let uri = s.split_once(':').is_some_and(|(a, b)| {
-                !a.is_empty()
-                    && !b.is_empty()
-                    && (modern || a == "human" || a == "process")
-                    && (!a.contains('/') && !b.starts_with(':'))
-            });
-            let area = s.split('/').collect::<Vec<_>>();
-            uri || (area.len() == 2 && area.iter().all(|s| !s.is_empty()))
-        })
-    };
+    let actor = |v: &Value| valid_actor(v, modern);
     let timestamp = |v: &Value| {
         v.as_str()
             .and_then(|s| if s.len() > 10 { instant(s) } else { None })

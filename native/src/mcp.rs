@@ -77,7 +77,7 @@ struct State {
 #[derive(Clone)]
 struct Host(Arc<State>);
 
-const TOOLS: [(&str, &str, &[&str], &[&str]); 8] = [
+const TOOLS: [(&str, &str, &[&str], &[&str]); 10] = [
     (
         "list_bundles",
         "List configured bundle IDs and available index state without returning host paths.",
@@ -106,6 +106,27 @@ const TOOLS: [(&str, &str, &[&str], &[&str]); 8] = [
         "maintenance_issues",
         "Page all findings and capture omissions by file. Follow nextOffset until null. Each issue includes a stable ID and repair advice.",
         &["bundle", "offset", "limit", "generation"],
+        &["bundle"],
+    ),
+    (
+        "page_facts",
+        "Page through captured metadata, current trust and incoming and outgoing link counts.",
+        &["bundle", "offset", "limit", "generation"],
+        &["bundle"],
+    ),
+    (
+        "bundle_health",
+        "Page advisory health findings. Category thresholds are inclusive. Link reason checks are optional.",
+        &[
+            "bundle",
+            "offset",
+            "limit",
+            "generation",
+            "small",
+            "large",
+            "linkReasons",
+            "asOf",
+        ],
         &["bundle"],
     ),
     (
@@ -347,6 +368,25 @@ impl Host {
                 })
                 .transpose()
         };
+        let mut opts = okfarium_core::insights::Health::default();
+        opts.small = num("small", 0, 10000)?.unwrap_or(opts.small);
+        opts.large = num("large", 1, 10000)?.unwrap_or(opts.large);
+        if let Some(v) = args.get("linkReasons") {
+            opts.reasons = v.as_bool().ok_or("Invalid linkReasons.")?
+        }
+        opts.validate()?;
+        let analyze = |input: &Input, g: Option<&str>| {
+            okfarium_core::insights::report(
+                input,
+                g,
+                (name == "bundle_health").then_some(opts),
+                args.contains_key("asOf")
+                    .then(|| string("asOf", 64))
+                    .transpose()?,
+                num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
+                Some(num("limit", 1, 1000)?.unwrap_or(100)),
+            )
+        };
         let b = string("bundle", 512)?;
         let bundle = if self.0.saved {
             let (_, root) = self
@@ -390,7 +430,7 @@ impl Host {
                 "read_page" => {
                     string("path", 512)?;
                 }
-                "validate" | "maintenance_issues" => {
+                "validate" | "maintenance_issues" | "page_facts" | "bundle_health" => {
                     num("offset", 0, 9_007_199_254_740_991)?;
                     num("limit", 1, 1000)?;
                 }
@@ -428,6 +468,7 @@ impl Host {
             };
             let g = Some(id.as_str());
             let mut value = match name {
+                "page_facts" | "bundle_health" => analyze(&store.analysis_input(&id)?, g)?,
                 "search" => store.search(
                     g,
                     string("query", 180)?,
@@ -456,6 +497,7 @@ impl Host {
         }
         let input = bundle.direct()?;
         Ok(match name {
+            "page_facts" | "bundle_health" => CallToolResult::structured(analyze(&input, None)?),
             "search" => CallToolResult::structured(
                 input.search(string("query", 180)?, num("limit", 1, 100)?.unwrap_or(30))?,
             ),
@@ -553,6 +595,9 @@ impl ServerHandler for Host {
                     continue;
                 }
                 props.insert(field.into(),match field{
+    "small"|"large"=>json!({"type":"integer","minimum":if field=="small"{0}else{1},"maximum":10000}),
+    "asOf"=>json!({"type":"string","maxLength":64}),
+    "linkReasons"=>json!({"type":"boolean"}),
     "bundle"=>json!({"type":"string","enum":self.0.bundles.iter().map(|(id,_)|id).collect::<Vec<_>>()}),
     "query"=>json!({"type":"string","minLength":1,"maxLength":180}),"path"=>json!({"type":"string","minLength":1,"maxLength":512}),
     "generation"=>json!({"type":"string","pattern":"^[0-9a-f]{64}$"}),"format"=>json!({"type":"string","enum":["json","html"]}),"offset"=>json!({"type":"integer","minimum":0}),

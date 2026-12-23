@@ -47,3 +47,7 @@ Call **maintenance_issues** with the ID returned by **list_bundles**.
 Follow **pagination.nextOffset** until null. When **snapshot.generation** is present, pass it as **generation** on subsequent calls. Otherwise keep the same stdio session. Check **snapshot.captureDigest** and **asOf** across pages. Merge **files** by relative path and append its entries, since a file can span pages. The total counts both review findings and capture omissions. No tool applies the suggested repairs.
 
 Call **index_refresh** before reviewing edits. If a complete saved index rejects an incomplete refresh, the cached report still describes the old generation. Use direct CLI validation with **--format maintenance** or a fresh server with **OKFARIUM_NO_INDEX=1** to inspect the current partial capture.
+
+### Page inventory and health
+
+Call **page_facts** for metadata, trust and link counts. Call **bundle_health** for advisory findings. Both take a bundle ID, offset, limit (default 100, maximum 1000) and optional indexed generation. Follow **pagination.nextOffset** to null. Health options include **small** (default 2), **large** (default 50), **asOf** (defaults to the snapshot date) and **linkReasons** (default false).
