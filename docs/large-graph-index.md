@@ -40,3 +40,8 @@ The last two commands use Node and Python 3 to verify the real CLI and on-disk S
 - Fixture source-manifest SHA-256: `a5960566f6287b84ba009515667b7221a8b7984836703296d5023562de95ae24`. Bundled SQLite source ID: `2026-06-03 19:12:13 d6e03d8c777cfa2d35e3b60d8ec3e0187f3e9f99d8e2ee9cac695fd6fcdf1a24`. `ensure` and `refresh` builds can include per-phase timing to separate source inventory, staging, verification, resolution, consolidation and publication; no instrumentation result substitutes for end-to-end timing.
 
 **Next:** qualify the local Desktop tile implementation in packages. Profile controlled cold runs and retain the slow trials. Packaged Windows/Ubuntu timing, peak application memory, full UI behavior, named-client MCP and the original failing bundle remain unverified.
+
+
+## Multi-bundle work package (next release)
+
+The exact graph index now uses a separate `*.graph-v2.sqlite3` file and lock, with a schema-2 FTS5 table for projected pages. Text rows publish and expire in the same transaction as their source graph revision. V1 cache files are retained; a new v2 index is rebuilt when needed. This does not change the external `okfarium-exact-local-graph/1` manifest/IPC contract or the saved bundle registry. Extra local cache usage is a deliberate compatibility tradeoff; no automatic deletion of v1 files. See [library scale plan](library-scale-plan.md).

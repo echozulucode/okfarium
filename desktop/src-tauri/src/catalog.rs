@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 #[derive(Clone, Serialize)]
 pub struct RepoInfo {
@@ -18,9 +19,10 @@ pub struct Repo {
     root: PathBuf,
     name: String,
     docs: Vec<Doc>,
+    count: usize,
     capture: Option<okfarium_core::CaptureReceipt>,
     large: Option<okfarium_core::sqlite_index::graph::Manifest>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     cached: Option<(okfarium_core::sqlite_index::Store, String)>,
 }
 struct Doc {
@@ -180,44 +182,34 @@ fn load_large(root: PathBuf, refresh: bool) -> Result<Repo, String> {
         store.ensure(&okfarium_core::today())?
     }
     .manifest;
-    let mut docs = Vec::new();
-    crate::large_graph::for_each_page(&store, &manifest.generation, |v| {
-        if let (Some(path), Some(title)) = (v["path"].as_str(), v["title"].as_str()) {
-            docs.push(Doc {
-                path: path.into(),
-                title: title.into(),
-                body: String::new(),
-                search: String::new(),
-                tags: Vec::new(),
-                description: String::new(),
-                body_line: 1,
-            });
-        }
-    })?;
-    docs.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-    let name = docs
-        .iter()
-        .find(|d| d.path == "index.md")
-        .map(|d| d.title.clone())
-        .unwrap_or_else(|| {
-            root.file_name()
-                .and_then(|p| p.to_str())
-                .unwrap_or("Local bundle")
-                .into()
-        });
+    let count = store
+        .library_count(&manifest.generation)
+        .map_err(|e| e.to_string())?;
+    let name = store
+        .article(&manifest.generation, "index.md")
+        .map_err(|e| e.to_string())?
+        .and_then(|a| a.metadata["title"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| bundle_name(&root));
     Ok(Repo {
         root,
         name,
-        docs,
+        docs: Vec::new(),
+        count,
         capture: None,
         large: Some(manifest),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         cached: None,
     })
 }
+fn bundle_name(root: &Path) -> String {
+    root.file_name()
+        .and_then(|p| p.to_str())
+        .unwrap_or("Local bundle")
+        .into()
+}
 
 fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if let Some(cache) = okfarium_core::cache_runtime::Cache::from_env()? {
         let store = cache
             .open(&root, true)?
@@ -228,56 +220,64 @@ fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
             store.ensure(&okfarium_core::today())?
         }
         .snapshot;
-        let files = store.files(&snapshot.generation)?;
-        let mut repo = construct(root, files, None);
-        repo.cached = Some((store, snapshot.generation));
-        return Ok(repo);
+        let name = store
+            .read(Some(&snapshot.generation), "index.md")
+            .ok()
+            .and_then(|v| v["title"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| bundle_name(&root));
+        return Ok(Repo {
+            root,
+            name,
+            docs: Vec::new(),
+            count: snapshot.file_count as usize,
+            capture: None,
+            large: None,
+            cached: Some((store, snapshot.generation)),
+        });
     }
     let _ = refresh;
     let snapshot = okfarium_core::Input::capture(&root, okfarium_core::today())?;
     Ok(construct(root, snapshot.files, snapshot.capture))
+}
+fn doc_from_file(file: okfarium_core::File) -> Doc {
+    let title = okfarium_core::page_title(&file);
+    let search = file.content.to_lowercase();
+    let (_, front, body_line, _) = okfarium_core::parse_frontmatter(&file.content);
+    let mut tag_keys = std::collections::HashSet::new();
+    let tags = front["tags"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .filter(|tag| tag_keys.insert(tag.to_lowercase()))
+        .take(32)
+        .map(|tag| tag.chars().take(64).collect())
+        .collect();
+    let description = front["description"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(270)
+        .collect();
+    Doc {
+        path: file.path,
+        title,
+        body: file.content,
+        search,
+        tags,
+        description,
+        body_line,
+    }
 }
 fn construct(
     root: PathBuf,
     files: Vec<okfarium_core::File>,
     capture: Option<okfarium_core::CaptureReceipt>,
 ) -> Repo {
-    let mut docs = files
-        .into_iter()
-        .map(|file| {
-            let title = okfarium_core::page_title(&file);
-            let search = file.content.to_lowercase();
-            let (_, front, body_line, _) = okfarium_core::parse_frontmatter(&file.content);
-            let mut tag_keys = std::collections::HashSet::new();
-            let tags = front["tags"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::trim)
-                .filter(|tag| !tag.is_empty())
-                .filter(|tag| tag_keys.insert(tag.to_lowercase()))
-                .take(32)
-                .map(|tag| tag.chars().take(64).collect())
-                .collect();
-            let description = front["description"]
-                .as_str()
-                .unwrap_or_default()
-                .trim()
-                .chars()
-                .take(270)
-                .collect();
-            Doc {
-                path: file.path,
-                title,
-                body: file.content,
-                search,
-                tags,
-                description,
-                body_line,
-            }
-        })
-        .collect::<Vec<_>>();
+    let mut docs = files.into_iter().map(doc_from_file).collect::<Vec<_>>();
     docs.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     let name = docs
         .iter()
@@ -292,10 +292,11 @@ fn construct(
     Repo {
         root,
         name,
+        count: docs.len(),
         docs,
         capture,
         large: None,
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         cached: None,
     }
 }
@@ -316,7 +317,7 @@ impl Repo {
             id,
             name: self.name.clone(),
             root: self.root.to_string_lossy().into_owned(),
-            count: self.docs.len(),
+            count: self.count,
             skipped: self.capture.as_ref().map_or(0, |r| r.omitted_count),
             generation: self.generation(),
         }
@@ -325,16 +326,16 @@ impl Repo {
         if let Some(large) = &self.large {
             return Some(large.generation.clone());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Some((_, id)) = &self.cached {
             return Some(id.clone());
         }
         None
     }
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Catalog {
-    repos: BTreeMap<usize, Repo>,
+    repos: BTreeMap<usize, Arc<Repo>>,
     next_id: usize,
 }
 impl Catalog {
@@ -342,19 +343,7 @@ impl Catalog {
         self.repos.iter().map(|(&id, repo)| repo.info(id)).collect()
     }
 
-    pub fn check_capacity(&self, repo: &Repo) -> Result<(), String> {
-        if self.repos.len() >= crate::registry::MAX_BUNDLES
-            && !self.repos.values().any(|open| open.root == repo.root)
-        {
-            return Err(
-                "You can open up to eight bundles. Forget one before adding another.".into(),
-            );
-        }
-        Ok(())
-    }
-
     pub fn insert(&mut self, r: Repo) -> Result<RepoInfo, String> {
-        self.check_capacity(&r)?;
         let id = self
             .repos
             .iter()
@@ -365,7 +354,7 @@ impl Catalog {
                 id
             });
         let info = r.info(id);
-        self.repos.insert(id, r);
+        self.repos.insert(id, Arc::new(r));
         Ok(info)
     }
 
@@ -373,94 +362,156 @@ impl Catalog {
         self.repos.remove(&id);
     }
 
+    #[cfg(test)]
     pub fn search(&self, query: &str, only: Option<usize>) -> Result<Vec<Entry>, String> {
+        self.search_cancellable(query, only, || true)
+    }
+    pub fn search_cancellable(
+        &self,
+        query: &str,
+        only: Option<usize>,
+        current: impl Fn() -> bool,
+    ) -> Result<Vec<Entry>, String> {
         let q = query
             .trim()
             .chars()
-            .take(180)
+            .scan(0, |n, c| {
+                *n += c.len_utf16();
+                (*n <= 180).then_some(c)
+            })
             .collect::<String>()
             .to_lowercase();
         let words: Vec<_> = q.split_whitespace().take(12).collect();
-        let mut all = Vec::new();
+        let mut all = Vec::<(u8, usize, String)>::new();
+        let rank = |d: &Doc| {
+            let title = d.title.to_lowercase();
+            let path = d.path.to_lowercase();
+            if q.is_empty() {
+                (d.path == "index.md") as u8
+            } else if title == q {
+                5
+            } else if title.contains(&q) {
+                4
+            } else if path.contains(&q) {
+                3
+            } else if d.search.contains(&q) {
+                2
+            } else {
+                1
+            }
+        };
         for (&id, r) in &self.repos {
+            if !current() {
+                return Err("Search superseded.".into());
+            }
             if only.is_some_and(|one| id != one) {
                 continue;
             }
-            #[cfg(windows)]
-            if let Some((store, generation)) = &r.cached
-                && q.chars().any(char::is_alphanumeric)
-            {
-                let query: String = q
-                    .chars()
-                    .scan(0, |n, c| {
-                        *n += c.len_utf16();
-                        (*n <= 180).then_some(c)
-                    })
-                    .collect();
-                let hits = store.search(Some(generation), &query, 100)?;
-                for hit in hits["results"]
-                    .as_array()
-                    .ok_or("Invalid index search result.")?
-                {
-                    let title = hit["title"].as_str().unwrap_or_default().to_owned();
-                    let path = hit["path"].as_str().unwrap_or_default().to_owned();
-                    let tl = title.to_lowercase();
-                    let score = if tl == q {
-                        5
-                    } else if tl.contains(&q) {
-                        4
-                    } else if path.to_lowercase().contains(&q) {
-                        3
-                    } else {
-                        2
-                    };
-                    if let Ok(i) = r.docs.binary_search_by(|doc| doc.path.cmp(&path)) {
-                        all.push((score, id, r.name.as_str(), &r.docs[i]));
-                    }
-                }
-                continue;
+            let mut indexed = None;
+            if let Some(large) = &r.large {
+                indexed = Some(
+                    crate::large_graph::store(&r.root, false)?
+                        .library_candidates(&large.generation, &q)
+                        .map_err(|e| e.to_string())?,
+                );
             }
-            for d in &r.docs {
-                let title = d.title.to_lowercase();
-                let path = d.path.to_lowercase();
-                if !words
-                    .iter()
-                    .all(|w| title.contains(w) || path.contains(w) || d.search.contains(w))
-                {
-                    continue;
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some((store, generation)) = &r.cached {
+                indexed = Some(store.library_candidates(generation, &q)?);
+            }
+            if let Some(hits) = indexed {
+                all.extend(hits.into_iter().map(|h| (h.score, id, h.path)));
+            } else {
+                all.extend(
+                    r.docs
+                        .iter()
+                        .filter(|d| {
+                            let title = d.title.to_lowercase();
+                            let path = d.path.to_lowercase();
+                            words.iter().all(|w| {
+                                title.contains(w) || path.contains(w) || d.search.contains(w)
+                            })
+                        })
+                        .map(|d| (rank(d), id, d.path.clone())),
+                );
+            }
+            all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+            all.truncate(100);
+        }
+        // Only read and parse the bodies of global winners. One transaction per
+        // contributing bundle, so result memory does not scale with catalog size.
+        let mut groups = BTreeMap::<usize, Vec<(u8, String)>>::new();
+        for (score, id, path) in all {
+            groups.entry(id).or_default().push((score, path));
+        }
+        let mut results = Vec::new();
+        for (id, items) in groups {
+            if !current() {
+                return Err("Search superseded.".into());
+            }
+            let r = &self.repos[&id];
+            let paths = items.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>();
+            let mut indexed = None;
+            if let Some(large) = &r.large {
+                indexed = Some(
+                    crate::large_graph::store(&r.root, false)?
+                        .library_files_at(&large.generation, &paths)
+                        .map_err(|e| e.to_string())?,
+                );
+            }
+            #[cfg(any(windows, target_os = "linux"))]
+            if let Some((store, generation)) = &r.cached {
+                indexed = Some(store.library_files_at(generation, &paths)?);
+            }
+            if let Some(files) = indexed {
+                for ((score, _), file) in items.into_iter().zip(files) {
+                    results.push((score, card_entry(id, &r.name, &doc_from_file(file), &q)));
                 }
-                let score = if q.is_empty() {
-                    (d.path == "index.md") as u8
-                } else if title == q {
-                    5
-                } else if title.contains(&q) {
-                    4
-                } else if path.contains(&q) {
-                    3
-                } else if d.search.contains(&q) {
-                    2
-                } else {
-                    1
-                };
-                all.push((score, id, r.name.as_str(), d));
+            } else {
+                for (score, path) in items {
+                    let d = r
+                        .docs
+                        .iter()
+                        .find(|d| d.path == path)
+                        .ok_or("Indexed page not found.")?;
+                    results.push((score, card_entry(id, &r.name, d, &q)));
+                }
             }
         }
-        all.sort_by(|(x, a_id, _, a), (y, b_id, _, b)| {
-            y.cmp(x).then(a_id.cmp(b_id)).then(a.path.cmp(&b.path))
+        results.sort_by(|(x, a), (y, b)| {
+            y.cmp(x)
+                .then(a.repo_id.cmp(&b.repo_id))
+                .then(a.path.cmp(&b.path))
         });
-        Ok(all
-            .into_iter()
-            .take(100)
-            .map(|(_, id, repo, doc)| card_entry(id, repo, doc, &q))
-            .collect())
+        Ok(results.into_iter().map(|(_, e)| e).collect())
     }
+
     pub fn page_identities(&self, id: usize) -> Result<Value, String> {
         let repo = self
             .repos
             .get(&id)
             .ok_or("Bundle not open in this session")?;
-        let entries = repo
-            .docs
+        if let Some(large) = &repo.large {
+            let store = crate::large_graph::store(&repo.root, false)?;
+            let mut entries = Vec::new();
+            crate::large_graph::for_each_page(&store, &large.generation, |p| entries.push(p))?;
+            return serde_json::to_value(entries).map_err(|e| e.to_string());
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        let owned = repo
+            .cached
+            .as_ref()
+            .map(|(store, generation)| {
+                store
+                    .files(generation)
+                    .map(|files| files.into_iter().map(doc_from_file).collect::<Vec<_>>())
+            })
+            .transpose()?;
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let owned: Option<Vec<Doc>> = None;
+        let entries = owned
+            .as_deref()
+            .unwrap_or(&repo.docs)
             .iter()
             .map(|doc| {
                 let mut lines = doc.body.lines();
@@ -496,20 +547,20 @@ impl Catalog {
             .repos
             .get(&id)
             .ok_or("Bundle not open in this session")?;
-        Ok(repo.large.is_some() || repo.docs.len() > 600)
+        Ok(repo.large.is_some() || repo.count > 600)
     }
     pub fn stored_graph(&self, id: usize) -> Result<Option<Value>, String> {
         let repo = self
             .repos
             .get(&id)
             .ok_or("Bundle not open in this session")?;
-        if repo.docs.len() > 600 {
+        if repo.count > 600 {
             return Err(
                 "This graph is too large for Desktop. You can still browse and read its pages."
                     .into(),
             );
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Some((store, generation)) = &repo.cached {
             return Ok(Some(store.graph(Some(generation))?));
         }
@@ -520,7 +571,7 @@ impl Catalog {
             .repos
             .get(&id)
             .ok_or("Bundle not open in this session")?;
-        if repo.docs.len() > 600 {
+        if repo.count > 600 {
             return Err(
                 "This graph is too large for Desktop. You can still browse and read its pages."
                     .into(),
@@ -552,7 +603,7 @@ impl Catalog {
                 .ok()?
                 .map(|v| v.content);
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Some((store, generation)) = &repo.cached {
             return store
                 .read(Some(generation), path)
@@ -622,9 +673,10 @@ mod tests {
                 description: String::new(),
                 body_line: 1,
             }],
+            count: 1,
             capture: None,
             large: None,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             cached: None,
         };
         let mut c = Catalog::default();

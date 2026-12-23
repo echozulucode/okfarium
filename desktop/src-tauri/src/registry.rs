@@ -6,7 +6,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const MAX_BUNDLES: usize = 8;
 const MAX_BYTES: u64 = 128 * 1024;
 const FILE: &str = "bundles.json";
 
@@ -42,10 +41,7 @@ impl Registry {
         }
         let settings: BundleSettings = serde_json::from_slice(&bytes)
             .map_err(|_| "Saved bundle settings could not be read. The file was left unchanged.")?;
-        if settings.version != 1
-            || settings.roots.len() > MAX_BUNDLES
-            || settings.roots.iter().any(|root| !root.is_absolute())
-        {
+        if settings.version != 1 || settings.roots.iter().any(|root| !root.is_absolute()) {
             return Err(
                 "Saved bundle settings are not supported. The file was left unchanged.".into(),
             );
@@ -60,11 +56,6 @@ impl Registry {
         self.edit(|roots| {
             if roots.iter().any(|p| p == root) {
                 return Ok(false);
-            }
-            if roots.len() >= MAX_BUNDLES {
-                return Err(
-                    "You can save up to eight bundles. Forget one before adding another.".into(),
-                );
             }
             roots.push(root.to_owned());
             Ok(true)
@@ -164,6 +155,30 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        fs::remove_file(home.join(FILE)).unwrap();
+        fs::remove_file(home.join("bundles.lock")).unwrap();
+        fs::remove_dir(home).unwrap();
+    }
+
+    #[test]
+    fn one_hundred_roots_restore_without_truncation() {
+        let home = sandbox();
+        let registry = Registry::new(home.clone()).unwrap();
+        let expected = (0..100)
+            .map(|i| home.join(format!("bundle-{i:03}")))
+            .collect::<Vec<_>>();
+        for path in &expected {
+            registry.remember(path).unwrap();
+        }
+        registry.remember(&expected[99]).unwrap();
+        assert_eq!(
+            Registry::new(home.clone()).unwrap().roots().unwrap(),
+            expected
+        );
+        registry.forget(&expected[9]).unwrap();
+        let actual = registry.roots().unwrap();
+        assert_eq!(actual.len(), 99);
+        assert_eq!(actual.last(), expected.last());
         fs::remove_file(home.join(FILE)).unwrap();
         fs::remove_file(home.join("bundles.lock")).unwrap();
         fs::remove_dir(home).unwrap();

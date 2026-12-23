@@ -1,6 +1,6 @@
 {
   "productName": "OKFarium",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "identifier": "com.echozed.okfarium",
   "build": {
     "frontendDist": "../ui"

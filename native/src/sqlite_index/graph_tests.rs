@@ -357,3 +357,31 @@ fn changing_source_during_first_capture_leaves_no_published_generation() {
             .contains("Revised")
     );
 }
+
+#[test]
+fn library_fts_is_generation_bound_and_supports_prefixes() {
+    let f = Fixture::new("0.3");
+    let store = f.store();
+    let a = store.ensure(DATE).unwrap().manifest.generation;
+    let hits = store.library_files(&a, "orig").unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].path, "topics/a.md");
+    assert!(hits[0].content.contains("Original"));
+    f.set_article("Replacement");
+    let b = store.refresh(DATE, || Ok(())).unwrap().manifest.generation;
+    assert!(store.library_files(&b, "orig").unwrap().is_empty());
+    assert_eq!(
+        store.library_files(&b, "replac").unwrap()[0].path,
+        "topics/a.md"
+    );
+    assert_eq!(store.library_files(&a, "orig").unwrap().len(), 1);
+    f.set_article("Final");
+    let c = store.refresh(DATE, || Ok(())).unwrap().manifest.generation;
+    assert!(matches!(
+        store.library_files(&a, "orig"),
+        Err(ReadError::GenerationExpired)
+    ));
+    assert_eq!(store.library_files(&c, "final").unwrap().len(), 1);
+    assert_eq!(store.library_count(&c).unwrap(), 5);
+    assert_eq!(store.library_files(&c, "").unwrap()[0].path, "index.md");
+}

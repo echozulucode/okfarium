@@ -37,3 +37,11 @@ documents:
     purpose: Ubuntu container install, local cache, and OpenCode stdio setup
   - path: desktop-installers.md
     purpose: Tauri Windows and Ubuntu desktop installation and build instructions
+
+  - path: library-scale-plan.md
+    purpose: Multi-bundle library scalability and database decision
+
+  - path: release-0.1.8.md
+    purpose: Multi-bundle candidate release evidence
+  - path: releases/0.1.8.md
+    purpose: User-facing changes since 0.1.7

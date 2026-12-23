@@ -81,3 +81,5 @@
 #setupDialog .setup-error{color:var(--danger)}.setup-status{padding:0 22px;margin:8px 0 16px;color:var(--accent)}
 
 #repos .unavailable-bundle{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 6px;padding:7px 6px;color:var(--muted)}#repos .unavailable-bundle .repo-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#repos .unavailable-bundle small{grid-column:1;color:var(--subtle)}#repos .unavailable-bundle button{grid-column:2;grid-row:1/3;display:block;padding:3px 5px;border:1px solid var(--line-strong);width:auto}.forget-bundle{flex:none;padding:3px 6px;border:1px solid var(--line-strong);color:var(--muted)}
+
+#bundleFilter{margin:6px 8px;min-width:0;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:6px 8px;font:inherit;font-size:12px}

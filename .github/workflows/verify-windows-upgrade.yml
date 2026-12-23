@@ -1,0 +1,55 @@
+name: Verify Windows installer upgrade
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Previous published release tag
+        required: true
+        default: v0.1.7
+      candidate:
+        description: Exact draft or published candidate tag
+        required: true
+        default: v0.1.8
+
+permissions:
+  contents: read
+
+jobs:
+  windows-upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Fetch exact versioned installers
+        shell: pwsh
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          CANDIDATE: ${{ inputs.candidate }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:BASELINE -notmatch '^v\d+\.\d+\.\d+$' -or $env:CANDIDATE -notmatch '^v\d+\.\d+\.\d+$') { throw 'Use exact release tags' }
+          $base = $env:BASELINE.Substring(1)
+          $next = $env:CANDIDATE.Substring(1)
+          if ([version]$base -ge [version]$next) { throw 'Candidate must be newer' }
+          foreach ($tag in @($env:BASELINE,$env:CANDIDATE)) {
+            $name = "OKFarium_$($tag.Substring(1))_x64-online-setup.exe"
+            gh release download $tag --repo "$env:GITHUB_REPOSITORY" --pattern $name --pattern "$name.sha256" --dir "$env:RUNNER_TEMP/okf-qa-artifacts"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Exercise exact installers on disposable hosted VM
+        shell: pwsh
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          node tests/installed-windows-upgrade.mjs $env:BASELINE $env:CANDIDATE
+          exit $LASTEXITCODE

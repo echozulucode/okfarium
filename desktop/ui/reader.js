@@ -59,6 +59,7 @@ async function catalogIndex(id,generation){
    return {byPath,byId};
   });
   bundleIndexes.set(id,promise);
+  while(bundleIndexes.size>3)bundleIndexes.delete(bundleIndexes.keys().next().value);
   promise.catch(()=>{if(bundleIndexes.get(id)===promise)bundleIndexes.delete(id)});
  }
  return bundleIndexes.get(id);

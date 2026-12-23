@@ -77,3 +77,35 @@ Feature: Local bundle library
     When the reader opens its native context menu and dismisses it
     Then Bench Notes remains in the library
     And right-clicking All bundles does not show a generic browser menu
+
+  Scenario: Restore and search a large saved library
+    Given 100 separate local bundles are saved in the library
+    And the last bundle contains a uniquely named concept
+    When the reader restarts Desktop
+    Then all 100 saved bundles are represented in the library
+    And the reader can filter the bundle list
+    And searching All bundles by the concept's word prefix finds the last bundle
+    And selecting the result opens the exact indexed article
+
+  Scenario: Search body content in a large tiled bundle
+    Given a bundle exceeds the legacy snapshot limit
+    And an indexed concept contains a unique phrase in its body
+    When the reader enters a prefix of that phrase
+    Then the matching concept appears with its source preview
+    And the reader can open the exact indexed article
+
+  Scenario: Retain registered roots when upgrading and recovering a saved library
+    Given a previous release has saved eight bundle folders
+    And one of those folders is unavailable
+    When the reader upgrades Desktop
+    Then the unavailable registration is preserved
+    When the reader reconnects the folder and registers a ninth bundle
+    And restarts Desktop
+    Then all nine folders are restored and searchable
+    And the original source files are unchanged
+
+  Scenario: Prefer an exact article title across differently sized bundles
+    Given the library contains a page with an exact matching title
+    And other bundles contain the search term only in their article bodies
+    When the reader searches across all bundles
+    Then the exact matching title appears before the body-only results

@@ -4,7 +4,7 @@ The Gherkin describes externally visible behavior. It does not drive the existin
 
 | Capability | Feature | First evidence or automation starting point |
 | --- | --- | --- |
-| Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; `tests/desktop-bundle-persistence.mjs` and Desktop Rust registry tests |
+| Capture and browse | [Local bundle library](local_bundle_library.feature) | `tests/desktop.mjs`; `tests/desktop-bundle-persistence.mjs` and Desktop Rust registry tests; versioned extracted payload compatibility: `tests/library-upgrade-desktop.mjs`; `tests/library-scale-desktop.mjs --full` for 100 roots and 50,000 concepts |
 | Find exact pages | [Find bundle pages](find_bundle_pages.feature) | `tests/native-parity.test.mjs`, `tests/desktop.mjs`; add same-title across roots |
 | Read and follow references | [Read concept articles](read_concept_articles.feature) | `tests/desktop.mjs`; add unavailable reference, source and scroll restore cases |
 | Explore and import | [Explore bundle relationships](explore_bundle_relationships.feature) | `tests/desktop.mjs`, frozen graph parity; saved import and graph controls are exercised after the picker boundary |

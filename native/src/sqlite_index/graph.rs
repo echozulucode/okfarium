@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::HashSet, fs, path::Path, time::Instant};
 
 const APP_ID: i64 = 0x4f4b4647; // OKFG
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 const POLICY: &str = "okfarium-exact-local-graph/1";
 const MAX_FILES: usize = 12_000;
 const MAX_ENTRIES: usize = 50_000;
@@ -190,8 +190,8 @@ impl Store {
     pub fn exact_graph(&self) -> GraphStore {
         GraphStore(Store {
             root: self.root.clone(),
-            db: self.db.with_extension("graph-v1.sqlite3"),
-            lock: self.lock.with_extension("graph-v1.lock"),
+            db: self.db.with_extension("graph-v2.sqlite3"),
+            lock: self.lock.with_extension("graph-v2.lock"),
         })
     }
 }
@@ -376,6 +376,9 @@ impl GraphStore {
             let mut page = tx
                 .prepare("INSERT INTO page(rev,id,path,kind,metadata) VALUES (?1,?2,?3,?4,?5)")
                 .map_err(graph_error)?;
+            let mut library = tx
+                .prepare("INSERT INTO library_fts(rev,path,title,body) VALUES (?1,?2,?3,?4)")
+                .map_err(graph_error)?;
             let mut occurrence = tx
                 .prepare(
                     "INSERT INTO occurrence(rev,id,src,dst,kind,line,field,excerpt,truncated)
@@ -389,6 +392,14 @@ impl GraphStore {
                     .map_err(graph_error)?;
                 let doc = policy.source(rel, &body);
                 if let Some(metadata) = doc.page() {
+                    library
+                        .execute(params![
+                            seq,
+                            rel,
+                            metadata["title"].as_str().unwrap_or(rel),
+                            body
+                        ])
+                        .map_err(graph_error)?;
                     page.execute(params![
                         seq,
                         (i + 1) as u32,
@@ -493,6 +504,11 @@ impl GraphStore {
         };
         // On content reversion, reuse the deterministic key. IDs are generation-local
         // but use stable ordering and restart from one per generation (see DDL).
+        tx.execute(
+            "DELETE FROM library_fts WHERE rev IN (SELECT seq FROM revision WHERE key=?1)",
+            [&manifest.generation],
+        )
+        .map_err(graph_error)?;
         tx.execute("DELETE FROM revision WHERE key=?1", [&manifest.generation])
             .map_err(graph_error)?;
         tx.execute(
@@ -504,6 +520,7 @@ impl GraphStore {
             ],
         )
         .map_err(graph_error)?;
+        tx.execute("DELETE FROM library_fts WHERE rev IN (SELECT seq FROM revision ORDER BY seq DESC LIMIT -1 OFFSET 2)", []).map_err(graph_error)?;
         tx.execute(
             "DELETE FROM revision WHERE seq IN
             (SELECT seq FROM revision ORDER BY seq DESC LIMIT -1 OFFSET 2)",
@@ -737,6 +754,70 @@ impl GraphStore {
         })
     }
 
+    pub fn library_candidates(
+        &self,
+        generation: &str,
+        query: &str,
+    ) -> ReadResult<Vec<super::LibraryCandidate>> {
+        let phrase = super::library_phrase(query);
+        self.read(generation,|conn,rev|{
+            let rank=if query.is_empty(){"(path='index.md')"}else{
+                "CASE WHEN lower(title)=lower(?3) THEN 5 WHEN instr(lower(title),lower(?3))>0 THEN 4
+                 WHEN instr(lower(path),lower(?3))>0 THEN 3
+                 WHEN instr(lower(body),lower(?3))>0 THEN 2 ELSE 1 END"
+            };
+            let sql=if phrase.is_empty(){
+                format!("SELECT path,{rank} AS score FROM library_fts WHERE rev=?1 AND
+                    (?2='' OR instr(lower(path || ' ' || title || ' ' || body),lower(?2))>0)
+                    ORDER BY score DESC,path LIMIT 100")
+            }else{
+                format!("SELECT path,{rank} AS score FROM library_fts WHERE rev=?1 AND library_fts MATCH ?2
+                    ORDER BY score DESC,path LIMIT 100")
+            };
+            let mut stmt=conn.prepare(&sql)?;
+            let term=if phrase.is_empty(){query}else{&phrase};
+            let mut rows=if query.is_empty(){stmt.query(params![rev,term])?}else{stmt.query(params![rev,term,query])?};
+            let mut hits=Vec::new();
+            while let Some(r)=rows.next()?{hits.push(super::LibraryCandidate{path:r.get(0)?,score:r.get(1)?});}
+            Ok(hits)
+        })
+    }
+
+    pub fn library_files_at(
+        &self,
+        generation: &str,
+        paths: &[String],
+    ) -> ReadResult<Vec<crate::File>> {
+        if paths.len() > 100 {
+            return Err(ReadError::InvalidRequest);
+        }
+        self.read(generation,|conn,rev|{
+            let mut stmt=conn.prepare("SELECT s.body FROM page p JOIN source s USING(rev,path) WHERE p.rev=?1 AND p.path=?2")?;
+            paths.iter().map(|path|Ok(crate::File{path:path.clone(),
+                content:stmt.query_row(params![rev,path],|r|r.get(0))?})).collect()
+        })
+    }
+
+    #[cfg(test)]
+    fn library_files(&self, generation: &str, query: &str) -> ReadResult<Vec<crate::File>> {
+        let paths = self
+            .library_candidates(generation, query)?
+            .into_iter()
+            .map(|x| x.path)
+            .collect::<Vec<_>>();
+        self.library_files_at(generation, &paths)
+    }
+
+    pub fn library_count(&self, generation: &str) -> ReadResult<usize> {
+        self.read(generation, |conn, rev| {
+            Ok(
+                conn.query_row("SELECT count(*) FROM page WHERE rev=?1", [rev], |r| {
+                    r.get::<_, u32>(0)
+                })? as usize,
+            )
+        })
+    }
+
     pub fn article(&self, generation: &str, path: &str) -> ReadResult<Option<Article>> {
         if !safe_path(path) {
             return Err(ReadError::InvalidRequest);
@@ -957,6 +1038,7 @@ CREATE TABLE source(rev INTEGER NOT NULL REFERENCES revision ON DELETE CASCADE,
 CREATE TABLE page(rev INTEGER NOT NULL REFERENCES revision ON DELETE CASCADE, id INTEGER NOT NULL,
  path TEXT NOT NULL, kind TEXT NOT NULL, metadata TEXT NOT NULL,
  PRIMARY KEY(rev,id), UNIQUE(rev,path)) WITHOUT ROWID;
+CREATE VIRTUAL TABLE library_fts USING fts5(rev UNINDEXED,path,title,body);
 CREATE TABLE edge(rev INTEGER NOT NULL REFERENCES revision ON DELETE CASCADE, id INTEGER NOT NULL,
  src TEXT NOT NULL, dst TEXT NOT NULL, kind TEXT NOT NULL, occurrences INTEGER NOT NULL,
  PRIMARY KEY(rev,id)) WITHOUT ROWID;
@@ -968,7 +1050,7 @@ CREATE TABLE occurrence(rev INTEGER NOT NULL REFERENCES revision ON DELETE CASCA
  PRIMARY KEY(rev,id)) WITHOUT ROWID;
 CREATE INDEX evidence_edge ON occurrence(rev,src,dst,kind,id);
 PRAGMA application_id=1330333255;
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 ";
 
 #[cfg(all(test, any(windows, target_os = "linux")))]

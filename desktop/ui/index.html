@@ -11,7 +11,7 @@
   <button id="showSetup" class="icon" aria-haspopup="dialog" aria-label="About &amp; Setup" title="About &amp; Setup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/></svg></button>
 </header>
 <main id="workspace">
-  <aside id="bundles"><h2 class="panel-title">Bundles</h2><div id="repos" class="scroll"></div><p class="panel-note">Add a folder to browse its pages.</p></aside>
+  <aside id="bundles"><h2 class="panel-title">Bundles</h2><input id="bundleFilter" type="search" aria-label="Filter bundles" placeholder="Filter bundles…"><div id="repos" class="scroll"></div><p class="panel-note">Add a folder to browse its pages.</p></aside>
   <section id="resultsPane" aria-label="Search results">
     <div class="catalog-bar"><span id="scope">All bundles</span><button id="refreshBundle" class="icon" aria-label="Refresh selected bundle" title="Refresh selected bundle from disk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 8A8 8 0 1 0 20 15M20 3v6h-6"/></svg></button><button id="forgetBundle" class="forget-bundle" aria-label="Forget selected bundle" title="Stop opening this bundle without changing its files" hidden>Forget</button><span id="resultsCount" role="status"></span><label>Size <input id="density" type="range" min="145" max="280" step="15" value="190" aria-label="Card size"></label></div>
     <div id="resultScroll" class="scroll"><div id="results"></div></div>

@@ -1,4 +1,16 @@
 issues:
+  - id: OKF-I009
+    title: Desktop refuses to register a ninth bundle
+    observed: Version 0.1.7 hard codes MAX_BUNDLES to eight in both the settings reader/writer and the in-memory catalog.
+    expected: A large saved library survives restart and supports bounded indexed search and on-demand reading.
+    trace_link: library-scale-plan.md
+    status: resolved
+    next_action: Ubuntu package qualification passed; run hosted Windows upgrade rehearsal and obtain remaining clean-VM evidence.
+    local_status: Removed numerical cap; optimized Windows 100-root / 50,045-concept restore, prefix, refresh, Reader and tiled graph passed.
+    history:
+      - 2026-12-22: Confirmed fixed cap in released registry and catalog; not a SQLite limitation.
+      - 2026-12-23: Added lightweight catalog, background restoration, graph FTS and regression fixtures.
+      - 2026-12-23: Optimized synthetic full-scale benchmark passed; warm first visible 1.324 s, cross-bundle p95 763 ms.
   - id: OKF-I006
     title: Full Graph refuses bundles above Desktop pilot limits
     observed: The v0.1.5 Windows release build rejects either more than 600 captured files or more than 6500 projected occurrences.

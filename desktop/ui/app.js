@@ -5,7 +5,7 @@ function invoke(command,input){return window.__TAURI__.core.invoke(command,input
 const repos=new Map();
 let repoId=null,request=0,readRequest=0,debounce=0,graphRequest=0,current=null, currentBody='', view='library';
 let panels={bundles:true};
-let refreshing=false,forgetting=false,unavailable=[];
+let refreshing=false,forgetting=false,unavailable=[],pendingRoots=[],restoring=true;
 let bundleMenuTarget=null,openingBundleMenu=false;
 let stopBundleMenuListener;
 let graphRepoId=null, shownGraph=null, savedGraph=null;
@@ -36,16 +36,24 @@ function nav(){
   return b;
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
- for(const r of repos.values())row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
- let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=refreshing||forgetting;
+ const filter=$('bundleFilter').value.toLowerCase();
+ for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter))row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+ let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=restoring||refreshing||forgetting;
+ for(const path of pendingRoots){
+  if(filter&&!path.toLowerCase().includes(filter))continue;
+  const item=put('div','',f,'unavailable-bundle');
+  put('span',path.split(/[\\/]/).filter(Boolean).at(-1)||path,item,'repo-name').title=path;
+  put('small','Opening saved bundle…',item);
+ }
  for(const path of unavailable){
+  if(filter&&!path.toLowerCase().includes(filter))continue;
   const item=put('div','',f,'unavailable-bundle');
   const parts=path.split(/[\\/]/).filter(Boolean);
   const text=put('span',parts.at(-1)||path,item,'repo-name');text.title=path;
   put('small','Folder unavailable',item);
   const button=put('button','Forget',item);
   button.setAttribute('aria-label','Forget unavailable bundle '+text.textContent);
-  button.disabled=forgetting||refreshing;
+  button.disabled=restoring||forgetting||refreshing;
   button.onclick=()=>void forgetBundle({path});
   bindBundleMenu(item,{path});
  }
@@ -85,8 +93,10 @@ async function find(){
  try{
   const entries=await invoke('search',{query,repoId});if(id!==request)return;
   $('resultsCount').textContent=entries.length===100?'First 100 results':entries.length+(entries.length===1?' result':' results');
+  if(restoring&&repoId===null&&pendingRoots.length)$('resultsCount').textContent+=' · '+pendingRoots.length+' opening';
   const f=document.createDocumentFragment();
-  if(!repos.size){const e=empty(f,'▤','No bundles yet','Add a local OKF bundle to browse and search its pages.');const b=put('button','Add your first bundle',e,'add');b.onclick=()=>$('add').click()}
+  if(restoring&&!repos.size&&pendingRoots.length){empty(f,'…','Opening saved bundles','Available bundles will appear as their indexes are opened.');}
+  else if(!repos.size){const e=empty(f,'▤','No bundles yet','Add a local OKF bundle to browse and search its pages.');const b=put('button','Add your first bundle',e,'add');b.onclick=()=>$('add').click()}
   else if(!entries.length)empty(f,'⌕','No matching pages','Try another search or choose All bundles.');
   for(const e of entries){
    const b=put('button','',f,'card');b.dataset.key=cardKey(e);b.setAttribute('aria-pressed',String(current&&cardKey(current)===cardKey(e)||false));
@@ -196,7 +206,7 @@ document.addEventListener('contextmenu',event=>{
  if(!editable)event.preventDefault();
 });
 async function showBundleMenu(target,x,y){
- if(openingBundleMenu||refreshing||forgetting)return;
+ if(restoring||openingBundleMenu||refreshing||forgetting)return;
  openingBundleMenu=true;
  try{
   stopBundleMenuListener??=await window.__TAURI__.event.listen('bundle-menu-remove',()=>{
@@ -212,7 +222,7 @@ async function showBundleMenu(target,x,y){
  }finally{openingBundleMenu=false}
 }
 async function forgetBundle({id,path}){
- if(refreshing||forgetting||(path===undefined?!repos.has(id):!unavailable.includes(path)))return;
+ if(restoring||refreshing||forgetting||(path===undefined?!repos.has(id):!unavailable.includes(path)))return;
  forgetting=true;nav();
  try{
   if(path!==undefined){
@@ -341,6 +351,7 @@ async function showBundleGraph(id){
   if(!graphCache.has(id)){
    const pending=invoke('build_bundle_graph',{repoId:id});
    graphCache.set(id,pending);
+   while(graphCache.size>2)graphCache.delete(graphCache.keys().next().value);
    pending.catch(()=>{if(graphCache.get(id)===pending)graphCache.delete(id)});
   }
   const data=await graphCache.get(id);
@@ -415,8 +426,27 @@ setCardSize(savedDensity>=145&&savedDensity<=280?savedDensity:190);
 show('library');applyPanels();nav();syncReaderControls();
 $('add').disabled=true;
 void window.__TAURI__.event.listen('bundle-indexing',()=>status('Opening the bundle. A large bundle may take a moment.')).catch(()=>{});
-invoke('restore_saved_bundles').then(async report=>{
- unavailable=report.unavailable;
- for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);
- nav();if(report.warning)status(report.warning,true);return find();
-}).catch(err=>{status(String(err),true);return find()}).finally(()=>{$('add').disabled=false});
+$('bundleFilter').addEventListener('input',nav);
+let restoreTimer;
+(async()=>{
+ const finish=(path)=>{pendingRoots=pendingRoots.filter(p=>p!==path)};
+ const ready=await window.__TAURI__.event.listen('bundle-restored',({payload})=>{
+  const wasEmpty=!repos.size;finish(payload.path);repos.set(payload.repo.id,payload.repo);nav();
+  if(wasEmpty&&view==='library')void find();
+ });
+ const missing=await window.__TAURI__.event.listen('bundle-unavailable',({payload})=>{
+  finish(payload);unavailable.push(payload);nav();
+ });
+ try{
+  pendingRoots=await invoke('saved_bundle_paths');nav();
+ }catch(err){status(String(err),true)}
+ try{
+  const report=await invoke('restore_saved_bundles');
+  unavailable=report.unavailable;
+  for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);
+  if(report.warning)status(report.warning,true);
+ }catch(err){status(String(err),true)}
+ finally{
+  clearTimeout(restoreTimer);ready();missing();restoring=false;pendingRoots=[];$('add').disabled=false;nav();if(view==='library')void find();
+ }
+})().catch(err=>{restoring=false;$('add').disabled=false;status(String(err),true);nav()});

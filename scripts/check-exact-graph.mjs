@@ -107,7 +107,7 @@ try {
       assert.equal(article.value.content.split('\n')[e.line-1],e.excerpt);
       assert.equal(article.value.sourceSha256,e.sourceSha256);
     }
-    const db = (await readdir(index)).find(name=>name.endsWith('.graph-v1.sqlite3'));
+    const db = (await readdir(index)).find(name=>name.endsWith('.graph-v2.sqlite3'));
     assert.ok(db);
     assert.ok(!(await readdir(index)).some(name=>!name.includes('.graph-v1.')));
     const dbPath=join(index,db);

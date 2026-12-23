@@ -36,10 +36,27 @@ pub struct EnsureResult {
     pub built: bool,
 }
 
+#[derive(Clone)]
 pub struct Store {
     root: PathBuf,
     db: PathBuf,
     lock: PathBuf,
+}
+
+#[derive(Debug)]
+pub struct LibraryCandidate {
+    pub path: String,
+    pub score: u8,
+}
+
+fn library_phrase(query: &str) -> String {
+    query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .take(12)
+        .map(|s| format!("\"{s}\"*"))
+        .collect::<Vec<_>>()
+        .join(" AND ")
 }
 
 fn db_error(e: rusqlite::Error) -> String {
@@ -216,6 +233,71 @@ impl Store {
         let next = offset.saturating_add(limit);
         report["pagination"] = json!({"offset":offset,"limit":limit,"total":total,"nextOffset":(next<total).then_some(next)});
         Ok(report)
+    }
+
+    /// Rank bounded candidates without transferring article bodies. Body reads are
+    /// batched only for the global winners from all selected bundles.
+    pub fn library_candidates(
+        &self,
+        generation: &str,
+        query: &str,
+    ) -> Result<Vec<LibraryCandidate>> {
+        let phrase = library_phrase(query);
+        self.query(Some(generation), |conn, seq, _, _| {
+            let rank = if query.is_empty() {
+                "(path='index.md')"
+            } else {
+                "CASE WHEN lower(title)=lower(?3) THEN 5
+                WHEN instr(lower(title),lower(?3))>0 THEN 4
+                WHEN instr(lower(path),lower(?3))>0 THEN 3
+                WHEN instr(lower(body),lower(?3))>0 THEN 2 ELSE 1 END"
+            };
+            let sql = if phrase.is_empty() {
+                format!(
+                    "SELECT path,{rank} AS score FROM file WHERE generation=?1
+                 AND (?2='' OR instr(lower(path || ' ' || title || ' ' || body),lower(?2))>0)
+                 ORDER BY score DESC,path LIMIT 100"
+                )
+            } else {
+                format!(
+                    "SELECT path,{rank} AS score FROM file_fts
+                 WHERE generation=?1 AND file_fts MATCH ?2 ORDER BY score DESC,path LIMIT 100"
+                )
+            };
+            let mut stmt = conn.prepare(&sql)?;
+            let term = if phrase.is_empty() { query } else { &phrase };
+            let mut rows = if query.is_empty() {
+                stmt.query(params![seq, term])?
+            } else {
+                stmt.query(params![seq, term, query])?
+            };
+            let mut hits = Vec::new();
+            while let Some(r) = rows.next()? {
+                hits.push(LibraryCandidate {
+                    path: r.get(0)?,
+                    score: r.get(1)?,
+                });
+            }
+            Ok(hits)
+        })
+    }
+
+    pub fn library_files_at(&self, generation: &str, paths: &[String]) -> Result<Vec<crate::File>> {
+        if paths.len() > 100 {
+            return Err("Too many library articles requested.".into());
+        }
+        self.query(Some(generation), |conn, seq, _, _| {
+            let mut stmt = conn.prepare("SELECT body FROM file WHERE generation=?1 AND path=?2")?;
+            paths
+                .iter()
+                .map(|path| {
+                    Ok(crate::File {
+                        path: path.clone(),
+                        content: stmt.query_row(params![seq, path], |r| r.get(0))?,
+                    })
+                })
+                .collect()
+        })
     }
 
     pub fn files(&self, generation: &str) -> Result<Vec<crate::File>> {

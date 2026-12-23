@@ -82,7 +82,25 @@ async function windowsPayload(id, file) {
       OKFARIUM_TILED_DENSE: '1', OKFARIUM_MAP_REAL: '0', OKFARIUM_TILED_CAPTURE: ''};
     run(process.execPath, ['tests/tiled-desktop.mjs'], {env, timeout: 300000});
     run(process.execPath, ['tests/group-map-desktop.mjs'], {env, timeout: 120000});
-    return 'Extracted Desktop and CLI/MCP passed, including the 6,000-concept Full Graph and Group map. Setup was not run.';
+    // Compare the exact prior payload when available. This is not a Windows Setup receipt.
+    const previous = version.split('.').map(Number);
+    if (previous[2] > 0) {
+      const oldName = 'OKFarium_'+previous[0]+'.'+previous[1]+'.'+(previous[2]-1)+'_x64-online-setup.exe';
+      const oldFile = join(artifacts,oldName);
+      await verifyChecksum(oldFile,oldName);
+      const oldDir = join(scratch,'windows-prior');
+      await mkdir(oldDir);
+      run(exe,['x','-y','-o'+oldDir,oldFile]);
+      const oldEntries = (await readdir(oldDir,{recursive:true,withFileTypes:true}))
+        .filter(e=>e.isFile()).map(e=>join(e.parentPath,e.name));
+      // The eight-to-nine migration transition is specific to the last release with the eight-root cap.
+      if (previous[0] === 0 && previous[1] === 1 && previous[2] === 8) {
+        run(process.execPath,['tests/library-upgrade-desktop.mjs',one(oldEntries,'okfarium-desktop.exe'),app],{timeout:300000});
+      } else {
+        run(process.execPath,['tests/desktop-bundle-persistence.mjs',app,one(oldEntries,'okfarium-desktop.exe')],{timeout:300000});
+      }
+    }
+    return 'Extracted Desktop and CLI/MCP passed, including the 6,000-concept Full Graph, Group map and previous-patch payload compatibility. Setup was not run.';
   }
   return 'Extracted payload passed Desktop and CLI/MCP checks. Setup was not run.';
 }

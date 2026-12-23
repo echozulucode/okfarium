@@ -7,7 +7,13 @@ mod registry;
 mod setup;
 use catalog::{Catalog, Entry, RepoInfo};
 use registry::Registry;
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 use tauri::{
     Emitter, LogicalPosition, Manager, State, Window,
     menu::{ContextMenu, Menu, MenuItem},
@@ -168,40 +174,58 @@ fn list_bundles(state: State<'_, Mutex<Catalog>>) -> Result<Vec<RepoInfo>, Strin
     Ok(state.lock().map_err(|e| e.to_string())?.list())
 }
 
+#[derive(Default)]
+struct SearchJobs {
+    newest: AtomicU64,
+    gate: Mutex<()>,
+}
 #[tauri::command]
-fn search(
+async fn search(
     state: State<'_, Mutex<Catalog>>,
+    jobs: State<'_, Arc<SearchJobs>>,
     query: String,
     repo_id: Option<usize>,
 ) -> Result<Vec<Entry>, String> {
-    state
-        .lock()
-        .map_err(|e| e.to_string())?
-        .search(&query, repo_id)
+    let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    let jobs = Arc::clone(jobs.inner());
+    let ticket = jobs.newest.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _gate = jobs.gate.lock().map_err(|e| e.to_string())?;
+        let current = || jobs.newest.load(Ordering::SeqCst) == ticket;
+        if !current() {
+            return Err("Search superseded.".into());
+        }
+        catalog.search_cancellable(&query, repo_id, current)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn read_page(
+async fn read_page(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
     path: String,
 ) -> Result<String, String> {
-    state
-        .lock()
-        .map_err(|e| e.to_string())?
-        .read(repo_id, &path)
-        .ok_or_else(|| "Page not present in this indexed snapshot".into())
+    let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        catalog
+            .read(repo_id, &path)
+            .ok_or_else(|| "Page not present in this indexed snapshot".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn bundle_pages(
+async fn bundle_pages(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
 ) -> Result<serde_json::Value, String> {
-    state
-        .lock()
+    let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || catalog.page_identities(repo_id))
+        .await
         .map_err(|e| e.to_string())?
-        .page_identities(repo_id)
 }
 
 #[tauri::command]
@@ -320,6 +344,11 @@ impl BundleProfile {
 }
 
 #[tauri::command]
+fn saved_bundle_paths(profile: State<'_, BundleProfile>) -> Result<Vec<PathBuf>, String> {
+    profile.registry()?.roots()
+}
+
+#[tauri::command]
 async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let profile = app.state::<BundleProfile>();
@@ -334,11 +363,17 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
                 for root in roots {
                     match catalog::scan(&root) {
                         Ok(repo) => {
-                            if state.lock().map_err(|e| e.to_string())?.insert(repo).is_err() {
-                                report.warning = Some("Not all saved bundles fit alongside the folders opened for this session.".into());
-                            }
+                            let info = state.lock().map_err(|e| e.to_string())?.insert(repo)?;
+                            let _ = app.emit_to(
+                                "main",
+                                "bundle-restored",
+                                serde_json::json!({"path":root,"repo":info}),
+                            );
                         }
-                        Err(_) => report.unavailable.push(root),
+                        Err(_) => {
+                            let _ = app.emit_to("main", "bundle-unavailable", &root);
+                            report.unavailable.push(root);
+                        }
                     }
                 }
             }
@@ -395,7 +430,6 @@ fn remember_repo(
     registry: &Registry,
     repo: catalog::Repo,
 ) -> Result<RepoInfo, String> {
-    catalog.check_capacity(&repo)?;
     registry.remember(repo.root())?;
     catalog.insert(repo)
 }
@@ -451,6 +485,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(catalog))
+        .manage(Arc::new(SearchJobs::default()))
         .manage(Mutex::new(large_graph::Layouts::default()))
         .setup(|app| {
             app.manage(BundleProfile::new(app));
@@ -472,6 +507,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             show_bundle_menu,
             add_repo,
+            saved_bundle_paths,
             restore_saved_bundles,
             forget_repo,
             forget_unavailable,

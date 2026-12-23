@@ -1,6 +1,6 @@
 # Active plan
 
-Before publishing 0.1.7, rebuild and revalidate the post-0.1.6 dependency and graph-export changes; see the [release checklist](release-0.1.7.md). The roadmap below does not imply that experimental migration or hosted features ship.
+Qualify the [0.1.8 release candidate](release-0.1.8.md) following the passed OKF-L1 development-scale benchmark. The roadmap below does not imply that experimental migration or hosted features ship.
 
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.
 
@@ -23,3 +23,6 @@ The [desktop installer guide](desktop-installers.md) covers Windows x64 NSIS and
 ## Full Graph scalability
 
 [Full Graph scalability plan](large-graph-10x-plan.md) defines the 10x Desktop capacity gate, staged implementation, and packaged benchmark matrix. See the [Windows phase-one receipt](large-graph-spike.md). [OKF-G2.1](large-graph-index.md) implements exact storage and generation-bound read APIs. The [local G2.2/G3.1 build](large-graph-desktop.md) routes oversized live bundles to bounded viewport tiles. The Group map prototype is the first navigation-first view; the circular Windows preview covers the MATLAB workflow and preserves Game Dev as the visual reference. Keep more advanced relationship-driven positioning as a separate experiment for dense graphs. Next: complete packaged performance/upgrade acceptance, including the original failing bundle, and wire the tiled query contract to CLI/MCP in OKF-G3.2.
+
+## Multi-bundle library scalability
+[OKF-L1](library-scale-plan.md) removes the eight-root limitation and builds a lightweight indexed Desktop library. Measure the existing SQLite architecture before considering a new database.

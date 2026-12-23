@@ -1,4 +1,9 @@
 lessons:
+  - id: OKF-L012
+    finding: A per-bundle count guard conceals the actual aggregate resource cost of eagerly retained Markdown and query results.
+    apply: Separate durable registration from index generations, rank lightweight candidates before reading article bodies, and measure cold/warm startup and cross-bundle searches independently.
+    evidence: library-scale-plan.md
+    qualification: At 100 roots and 50,045 concepts, warm first visible was 1.324 s and all-bundle prefix p95 was 763 ms across five samples. Cold indexing took 280.849 s; the measured user interaction and index-build costs are distinct.
   - id: OKF-L011
     finding: A native development preview does not exercise the bundle that users install.
     apply: Run the same dense graph and group navigation checks against the exact installer payload; keep Setup upgrade evidence separate.
@@ -50,3 +55,8 @@ lessons:
     finding: A higher graph capacity does not guarantee readability. Containment-only bundles need a different overview from relationship-rich bundles.
     apply: Use data semantics to choose the default view. Preserve Full graph and match rendering with task-based tests.
     evidence: ../tests/group-map-desktop.mjs
+
+  - id: OKF-L013
+    finding: Enlarging a previously capped saved registry can create an unsupported rollback state even without a schema migration.
+    apply: Verify old/new exact payloads on snapshots of the old and expanded registry, retain source folders and both saved lists, and document old-reader refusal and recovery separately from forward compatibility.
+    evidence: ../tests/library-upgrade-desktop.mjs

@@ -138,3 +138,8 @@ package-ubuntu-desktop runtime="docker":
 # Compile the Typst quick-start and MCP examples without building an installer.
 build-help:
     node scripts/build-help.mjs
+
+# Synthetic 100-bundle native Desktop acceptance (use --full for 50,000 concepts).
+[windows]
+test-library-scale:
+    node tests/library-scale-desktop.mjs --full

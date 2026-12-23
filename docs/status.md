@@ -1,5 +1,9 @@
 # OKFarium candidate status
 
+## OKF-L1: larger saved libraries (next candidate)
+
+0.1.7 was published on 2026-12-22. Development now follows the [multi-bundle work package](library-scale-plan.md). The hard-coded registry/catalog limit is removed. Indexed Desktop catalogs hold root/count/title/generation, not resident Markdown or search copies; cross-bundle queries rank bounded SQLite candidates and fetch only the global top 100 bodies. Cold saved roots are displayed while a background worker opens/builds their indexes. Large graph v2 adds transactional FTS, retaining old v1 files for safe downgrade/rebuild. Existing v1 bundle settings are unchanged. The native/CLI/MCP regression suites and optimized 100-root / 50,045-concept Windows benchmark passed. Warm saved library visible in 1.324 s, all roots restored in 3.580 s; five-sample cross-bundle p95 763 ms, scoped maximum 46 ms. First-ever indexing took 280.849 s in the background. Retain SQLite/FTS5. End-of-run private memory and cache measurements are in the plan; peak and diverse real corpus costs are unmeasured. Exact installer and Ubuntu package gates remain open; no new release is published.
+
 The **0.1.7** patch candidate is built. All automated package checks passed, including both Windows extracted payloads and Ubuntu 0.1.6 upgrade/uninstall. The clean Windows Setup receipts and named-client qualification remain open; draft staging can proceed, not an unconditional stable sign-off. See [0.1.7 release notes and acceptance](release-0.1.7.md). The [0.1.5 review](initial-release-review.md) and earlier entries below are historical.
 
 The [installer gate](release-verification.md) now runs extracted Windows smoke tests and an offline Ubuntu package lifecycle. Four Windows Setup scenarios require individual clean-VM receipts. This is local release evidence, not publication approval.
@@ -102,3 +106,11 @@ Both 0.1.3 installers and their SHA-256 files are under dist/installers/. The ex
 ## Desktop 0.1.4: Aquarium File Search icon
 
 Local Windows x64 and Ubuntu 24.04 amd64 installers and SHA-256 files are in dist/installers/. All six Windows ICO sizes match the `Aquarium File Search Icon.png` source-generated set in both Setup and the app, and all four Ubuntu launcher PNGs match. The 0.1.3 installers remain unchanged. The extracted Windows 0.1.3 and 0.1.4 apps used the same isolated saved library successfully, and a disposable Ubuntu 0.1.3 to 0.1.4 package upgrade preserved a seeded profile. Packaged CLI and local MCP smoke tests passed. A true Windows installer upgrade in a disposable profile and drive-letter reuse remain untested; the workstation installation was not changed.
+
+## 0.1.8 release qualification in progress
+
+Native and Desktop Rust suites, formatting, Node/CLI/MCP regression, and the isolated development payload compatibility test passed. The npm Hono advisory was fixed and re-audited; RustSec reports no vulnerabilities and two unmaintained dependencies. Windows installers and the Ubuntu DEB are being rebuilt with the corrected lockfile. A hosted Windows installer upgrade rehearsal is planned for the exact draft assets; manual clean-VM acceptance remains separate. See [release-0.1.8.md](release-0.1.8.md).
+
+Windows candidate online and offline installer payload checks passed, including the exact previous-patch expanded registry test and large graph checks. Ubuntu build still in progress. See the release checklist for checksums and evidence scope.
+
+All seven exact-package automated checks passed for v0.1.8, including Ubuntu offline upgrade/uninstall. Four clean Windows VM receipts remain blocked (gate exit 2). Ready for draft staging; dispatch the hosted exact-installer upgrade rehearsal after uploading the draft. See release-0.1.8.md for exact digests.
