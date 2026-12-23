@@ -32,7 +32,6 @@ struct Doc {
     path: String,
     title: String,
     body: String,
-    search: String,
     tags: Vec<String>,
     description: String,
     body_line: usize,
@@ -246,7 +245,6 @@ fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
 }
 fn doc_from_file(file: okfarium_core::File) -> Doc {
     let title = okfarium_core::page_title(&file);
-    let search = file.content.to_lowercase();
     let (_, front, body_line, _) = okfarium_core::parse_frontmatter(&file.content);
     let mut tag_keys = std::collections::HashSet::new();
     let tags = front["tags"]
@@ -271,7 +269,6 @@ fn doc_from_file(file: okfarium_core::File) -> Doc {
         path: file.path,
         title,
         body: file.content,
-        search,
         tags,
         description,
         body_line,
@@ -393,25 +390,8 @@ impl Catalog {
             })
             .collect::<String>()
             .to_lowercase();
-        let words: Vec<_> = q.split_whitespace().take(12).collect();
-        let mut all = Vec::<(u8, usize, String)>::new();
-        let rank = |d: &Doc| {
-            let title = d.title.to_lowercase();
-            let path = d.path.to_lowercase();
-            if q.is_empty() {
-                (d.path == "index.md") as u8
-            } else if title == q {
-                5
-            } else if title.contains(&q) {
-                4
-            } else if path.contains(&q) {
-                3
-            } else if d.search.contains(&q) {
-                2
-            } else {
-                1
-            }
-        };
+        let ranking = okfarium_core::ranking::Query::new(&q);
+        let mut all = Vec::<(i64, usize, String)>::new();
         for (&id, r) in &self.repos {
             if !current() {
                 return Err("Search superseded.".into());
@@ -434,25 +414,18 @@ impl Catalog {
             if let Some(hits) = indexed {
                 all.extend(hits.into_iter().map(|h| (h.score, id, h.path)));
             } else {
-                all.extend(
-                    r.docs
-                        .iter()
-                        .filter(|d| {
-                            let title = d.title.to_lowercase();
-                            let path = d.path.to_lowercase();
-                            words.iter().all(|w| {
-                                title.contains(w) || path.contains(w) || d.search.contains(w)
-                            })
-                        })
-                        .map(|d| (rank(d), id, d.path.clone())),
-                );
+                all.extend(r.docs.iter().filter_map(|d| {
+                    ranking
+                        .score(&d.title, &d.path, &d.body)
+                        .map(|score| (score, id, d.path.clone()))
+                }));
             }
             all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
             all.truncate(100);
         }
         // Only read and parse the bodies of global winners. One transaction per
         // contributing bundle, so result memory does not scale with catalog size.
-        let mut groups = BTreeMap::<usize, Vec<(u8, String)>>::new();
+        let mut groups = BTreeMap::<usize, Vec<(i64, String)>>::new();
         for (score, id, path) in all {
             groups.entry(id).or_default().push((score, path));
         }
@@ -681,7 +654,6 @@ mod tests {
                 path: "page.md".into(),
                 title: "Gate".into(),
                 body: format!("First\nGate in {name}"),
-                search: format!("first\ngate in {name}"),
                 tags: Vec::new(),
                 description: String::new(),
                 body_line: 1,

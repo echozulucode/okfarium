@@ -19,7 +19,7 @@ default = ["cli", "sqlite-index"]
 cli = ["dep:rmcp", "dep:tokio"]
 
 [dependencies]
-rusqlite = { version = "=0.44.0", features = ["bundled"], optional = true }
+rusqlite = { version = "=0.44.0", features = ["bundled", "functions"], optional = true }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 percent-encoding = "2.3"

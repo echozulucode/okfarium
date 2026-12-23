@@ -784,11 +784,8 @@ impl GraphStore {
     ) -> ReadResult<Vec<super::LibraryCandidate>> {
         let phrase = super::library_phrase(query);
         self.read(generation,|conn,rev|{
-            let rank=if query.is_empty(){"(path='index.md')"}else{
-                "CASE WHEN lower(title)=lower(?3) THEN 5 WHEN instr(lower(title),lower(?3))>0 THEN 4
-                 WHEN instr(lower(path),lower(?3))>0 THEN 3
-                 WHEN instr(lower(body),lower(?3))>0 THEN 2 ELSE 1 END"
-            };
+            super::register_rank(conn,query)?;
+            let rank=if query.is_empty(){"(path='index.md')"}else{"page_rank(title,path,body)"};
             let sql=if phrase.is_empty(){
                 format!("SELECT path,{rank} AS score FROM library_fts WHERE rev=?1 AND
                     (?2='' OR instr(lower(path || ' ' || title || ' ' || body),lower(?2))>0)
@@ -799,7 +796,7 @@ impl GraphStore {
             };
             let mut stmt=conn.prepare(&sql)?;
             let term=if phrase.is_empty(){query}else{&phrase};
-            let mut rows=if query.is_empty(){stmt.query(params![rev,term])?}else{stmt.query(params![rev,term,query])?};
+            let mut rows=stmt.query(params![rev,term])?;
             let mut hits=Vec::new();
             while let Some(r)=rows.next()?{hits.push(super::LibraryCandidate{path:r.get(0)?,score:r.get(1)?});}
             Ok(hits)

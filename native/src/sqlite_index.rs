@@ -46,7 +46,26 @@ pub struct Store {
 #[derive(Debug)]
 pub struct LibraryCandidate {
     pub path: String,
-    pub score: u8,
+    pub score: i64,
+}
+
+fn register_rank(conn: &Connection, query: &str) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    let ranking = crate::ranking::Query::new(query);
+    conn.create_scalar_function(
+        "page_rank",
+        3,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |ctx| {
+            Ok(ranking
+                .score(
+                    ctx.get_raw(0).as_str()?,
+                    ctx.get_raw(1).as_str()?,
+                    ctx.get_raw(2).as_str()?,
+                )
+                .unwrap_or(0))
+        },
+    )
 }
 
 fn library_phrase(query: &str) -> String {
@@ -181,6 +200,7 @@ impl Store {
             .collect::<Vec<_>>()
             .join(" AND ");
         self.query(generation, |conn, seq, snapshot, receipt| {
+            register_rank(conn,query)?;
             let total: i64 = conn.query_row(
                 "SELECT count(*) FROM file_fts WHERE file_fts MATCH ?1 AND generation=?2",
                 params![phrase,seq], |r| r.get(0),
@@ -188,11 +208,9 @@ impl Store {
             let mut q = conn.prepare(
                 "SELECT f.path,f.title,f.body FROM file_fts JOIN file f ON f.id=file_fts.rowid
                  WHERE file_fts MATCH ?1 AND file_fts.generation=?2
-                 ORDER BY CASE WHEN lower(f.title)=lower(?3) THEN 0 ELSE 1 END,
-                   CASE WHEN instr(lower(f.title),lower(?3))>0 THEN 0 ELSE 1 END,
-                   CASE WHEN instr(lower(f.path),lower(?3))>0 THEN 0 ELSE 1 END, f.sort_order LIMIT ?4",
+                 ORDER BY page_rank(f.title,f.path,f.body) DESC, f.path LIMIT ?3",
             )?;
-            let rows = q.query_map(params![phrase,seq,query.trim(),limit as u32], |r| {
+            let rows = q.query_map(params![phrase,seq,limit as u32], |r| {
                 let path: String = r.get(0)?;
                 let title: String = r.get(1)?;
                 let body: String = r.get(2)?;
@@ -272,13 +290,11 @@ impl Store {
     ) -> Result<Vec<LibraryCandidate>> {
         let phrase = library_phrase(query);
         self.query(Some(generation), |conn, seq, _, _| {
+            register_rank(conn, query)?;
             let rank = if query.is_empty() {
                 "(path='index.md')"
             } else {
-                "CASE WHEN lower(title)=lower(?3) THEN 5
-                WHEN instr(lower(title),lower(?3))>0 THEN 4
-                WHEN instr(lower(path),lower(?3))>0 THEN 3
-                WHEN instr(lower(body),lower(?3))>0 THEN 2 ELSE 1 END"
+                "page_rank(title,path,body)"
             };
             let sql = if phrase.is_empty() {
                 format!(
@@ -294,11 +310,7 @@ impl Store {
             };
             let mut stmt = conn.prepare(&sql)?;
             let term = if phrase.is_empty() { query } else { &phrase };
-            let mut rows = if query.is_empty() {
-                stmt.query(params![seq, term])?
-            } else {
-                stmt.query(params![seq, term, query])?
-            };
+            let mut rows = stmt.query(params![seq, term])?;
             let mut hits = Vec::new();
             while let Some(r) = rows.next()? {
                 hits.push(LibraryCandidate {

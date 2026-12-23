@@ -16,6 +16,7 @@ pub mod sqlite_index;
 
 pub mod discovery;
 mod maintenance;
+pub mod ranking;
 mod review;
 pub mod saved;
 pub use maintenance::maintenance_issues;
@@ -284,25 +285,17 @@ impl Input {
         {
             return Err("Use a query of 1–180 characters and limit of 1–100.".into());
         }
-        let q = query.trim().to_lowercase();
-        let terms = q.split_whitespace().take(12).collect::<Vec<_>>();
+        let ranking = ranking::Query::new(query);
+        if ranking.terms.is_empty() {
+            return Err("Search requires at least one word or number.".into());
+        }
+        let q = ranking.text.clone();
+        let terms = &ranking.terms;
         let mut hits = vec![];
         for f in &self.files {
             let t = page_title(f);
-            let tl = t.to_lowercase();
-            let path = f.path.to_lowercase();
-            let hay = format!("{tl}\n{path}\n{}", f.content.to_lowercase());
-            if !terms.iter().all(|term| hay.contains(term)) {
+            let Some(rank) = ranking.score(&t, &f.path, &f.content) else {
                 continue;
-            }
-            let rank = if tl == q {
-                4
-            } else if tl.contains(&q) {
-                3
-            } else if path.contains(&q) {
-                2
-            } else {
-                1
             };
             let lines = f.content.lines();
             let hit = lines

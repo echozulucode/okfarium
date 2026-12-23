@@ -41,3 +41,8 @@ Feature: Find bundle pages
     Given Desktop can search a bundle that exceeds the ordinary snapshot limit
     When the operator searches the same bundle from the CLI
     Then the matching pages are returned
+
+  Scenario: Rank body matches independently of folder names
+    Given six pages mention a phrase and one guide focuses on it
+    When the guide moves between folders
+    Then the guide still leads body matches and an exact title still comes first

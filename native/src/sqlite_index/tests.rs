@@ -333,3 +333,76 @@ fn incomplete_first_capture_refresh_protection_and_recovery() {
     fs::write(root.join("bad.md"), "# Fixed again").unwrap();
     assert_eq!(refresh().unwrap().omitted_count, 0);
 }
+
+#[test]
+fn relevance_survives_folder_renames_and_retained_generations() {
+    let f = Fixture::new();
+    let root = f.0.join("bundle");
+    let store = f.store();
+    let questions = ["calibration drift", "pressure valve", "coolant leak"];
+    for dir in ["alpha", "zulu"] {
+        fs::create_dir(root.join(dir)).unwrap()
+    }
+    let put = |name: &str, title: &str, body: &str| {
+        fs::write(
+            root.join(name),
+            format!("---\ntype: Note\ntitle: {title}\n---\n# {title}\n{body}"),
+        )
+        .unwrap()
+    };
+    for i in 0..6 {
+        put(
+            &format!("alpha/{i}.md"),
+            "Passing mention",
+            &questions.join(" "),
+        );
+    }
+    for (i, q) in questions.iter().enumerate() {
+        put(
+            &format!("zulu/{i}.md"),
+            &format!("Guide {i}"),
+            &format!("{q} {q} {q}"),
+        )
+    }
+    put("exact.md", "Calibration Drift", "A short note");
+    let mut previous = None;
+    for folder in ["zulu", "aardvark"] {
+        let input = Input::capture(&root, DATE.into()).unwrap();
+        let generation = store.refresh(DATE).unwrap().snapshot.generation;
+        let large = store.exact_graph();
+        let graph = large.refresh(DATE, || Ok(())).unwrap().manifest.generation;
+        for (i, q) in questions.iter().enumerate() {
+            let direct = input.search(q, 100).unwrap();
+            let indexed = store.search(Some(&generation), q, 100).unwrap();
+            assert_eq!(direct["results"], indexed["results"]);
+            let expected = direct["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["path"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            if i == 0 {
+                assert_eq!(expected[0], "exact.md")
+            }
+            assert_eq!(expected[usize::from(i == 0)], format!("{folder}/{i}.md"));
+            for hits in [
+                store.library_candidates(&generation, q).unwrap(),
+                large.library_candidates(&graph, q).unwrap(),
+            ] {
+                assert_eq!(
+                    hits.iter().map(|h| h.path.as_str()).collect::<Vec<_>>(),
+                    expected
+                )
+            }
+        }
+        if let Some(old) = previous.as_deref() {
+            assert_eq!(
+                store.search(Some(old), questions[1], 1).unwrap()["results"][0]["path"],
+                "zulu/1.md"
+            );
+        } else {
+            fs::rename(root.join("zulu"), root.join("aardvark")).unwrap();
+        }
+        previous = Some(generation);
+    }
+}
