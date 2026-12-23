@@ -157,9 +157,9 @@ issues:
     expected: Open a unique marked bundle and let the reader resolve ambiguity.
     trace_link: ../features/local_bundle_library.feature
     status: resolved
-    next_action: Retain discovery and scope regression tests.
+    next_action: Retain discovery, scope and prompt-free saved-folder startup regression tests.
     history:
-      - 2026-12-23: Added bounded discovery and explicit saved-folder choices.
+      - 2026-12-23: Added bounded discovery. Restore saved folders without replacement prompts or automatic registry edits.
 
   - id: OKF-I019
     title: Share the live Desktop library with an explicitly opted-in assistant

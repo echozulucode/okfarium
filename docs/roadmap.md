@@ -15,14 +15,14 @@ This page collects today's limits and the work that is on record for them. It ha
 | Limit today | Work on record | Where | State |
 |---|---|---|---|
 | Installers are not signed | Signing is a separate release step | [Active plan](plan.md) | Open |
-| Updates are installed by hand | None in version 0.1.8 | None | Not planned at this commit |
+| Interactive update verification | Test two advancing signed builds | OKF-I017 | Open |
 | Unreadable pages | Open the rest with an omission notice and protect complete indexes | OKF-I010, OKF-I015 | Implemented |
 | Edits appear only after a refresh | Incremental refresh | [Quality roadmap](cli-mcp-quality-roadmap.md), OKF-3.2 | Recorded |
 | Default review page of 100 findings | Page with offset and limit or request the complete maintenance report | OKF-1.2, OKF-I011 | Implemented |
 
 ## Bad files and upkeep
 
-The goal is to be as flexible as possible: a bundle with problems should still be useful, and the problems should be easy to repair. The steps below are the owner's wishes of 23 December 2026. Release 1 keeps all bundle files read-only.
+The goal is to be as flexible as possible: a bundle with problems should still be useful, and the problems should be easy to repair. The steps below are the owner's wishes of 23 December 2026. Version 0.2.0 keeps all bundle files read-only.
 
 | Step | What it gives | Depends on |
 |---|---|---|
@@ -35,7 +35,10 @@ The goal is to be as flexible as possible: a bundle with problems should still b
 | Limit today | Work on record | Where | State |
 |---|---|---|---|
 | Large bundles cannot be searched from the command line or an assistant | Share the exact graph index | [Graph plan](large-graph-10x-plan.md), OKF-G3.2, and OKF-I012 | Recorded |
-| An assistant gets a whole graph, not the neighbors of one page | `trace_links` | Quality roadmap, OKF-3.1 | Recorded |
+| Page neighbors | `links` and `trace_links` with paged line evidence | Quality roadmap, OKF-3.1 | Implemented |
+| Body matches previously sorted by path | Shared relevance ranking across bundles | [0.2.0](releases/0.2.0.md) | Implemented |
+| Page inventory and advisory checks | Page facts and configurable bundle health | [0.2.0](releases/0.2.0.md) | Implemented |
+| Generated category labels | Use the category index title or heading | [0.2.0](releases/0.2.0.md) | Implemented |
 | No filters for type or tag | Filtered browsing | Quality roadmap, OKF-3.1 | Recorded |
 | Speed was measured on development builds only | Measurements of the installed packages | [Large graphs](large-graph-desktop.md) | Recorded |
 

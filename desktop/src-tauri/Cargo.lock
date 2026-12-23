@@ -2191,7 +2191,7 @@ dependencies = [
 
 [[package]]
 name = "okfarium-desktop"
-version = "0.1.9"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "okfarium-native"
-version = "0.1.9"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",

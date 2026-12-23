@@ -1,6 +1,10 @@
 # OKFarium candidate status
 
-## OKF-L1: larger saved libraries (next candidate)
+## 0.2.0 local candidate
+
+[Changes and compatibility notes](releases/0.2.0.md) cover the combined release. Only the online Windows setup is targeted. Signing, interactive upgrade checks and publication remain separate.
+
+## Earlier OKF-L1 work on larger saved libraries
 
 0.1.7 was published on 2026-12-22. Development now follows the [multi-bundle work package](library-scale-plan.md). The hard-coded registry/catalog limit is removed. Indexed Desktop catalogs hold root/count/title/generation, not resident Markdown or search copies; cross-bundle queries rank bounded SQLite candidates and fetch only the global top 100 bodies. Cold saved roots are displayed while a background worker opens/builds their indexes. Large graph v2 adds transactional FTS, retaining old v1 files for safe downgrade/rebuild. Existing v1 bundle settings are unchanged. The native/CLI/MCP regression suites and optimized 100-root / 50,045-concept Windows benchmark passed. Warm saved library visible in 1.324 s, all roots restored in 3.580 s; five-sample cross-bundle p95 763 ms, scoped maximum 46 ms. First-ever indexing took 280.849 s in the background. Retain SQLite/FTS5. End-of-run private memory and cache measurements are in the plan; peak and diverse real corpus costs are unmeasured. Exact installer and Ubuntu package gates remain open; no new release is published.
 

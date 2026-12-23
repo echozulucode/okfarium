@@ -10,6 +10,8 @@ OKFarium is a local desktop browser for Open Knowledge Format (OKF) bundles: fol
 
 Free to download, with optional support on itch.io.
 
+See the [v0.2.0 release notes](docs/releases/0.2.0.md) for folder discovery, saved-library sharing, maintenance tools and search changes. The only Windows setup for this version downloads WebView2 if needed.
+
 ## See it in action
 
 These screenshots show a game-development knowledge bundle in OKFarium.
@@ -91,7 +93,7 @@ Apache License 2.0. See [NOTICE](NOTICE), [source provenance](docs/source-proven
 
 ### Opening repositories
 
-A root **index.md** takes precedence. Otherwise a single subfolder with **okf_version** in index frontmatter opens automatically. Multiple matches require a choice. Desktop also offers unversioned frontmatter candidates. Without a marker the selected folder remains usable. Discovery skips hidden and dependency folders and links. Select a narrower folder if discovery reaches 8 levels, 100,000 entries or 16 MiB of marker reads. These selection rules do not change OKF conformance.
+A root **index.md** takes precedence. Otherwise a single subfolder with **okf_version** in index frontmatter opens automatically. Multiple matches require a choice. Desktop lists unversioned frontmatter candidates in a notice. Open the desired folder directly. Saved folders restore without prompts or changes to registrations. Without a marker the selected folder remains usable. Discovery skips hidden and dependency folders and links. Select a narrower folder if discovery reaches 8 levels, 100,000 entries or 16 MiB of marker reads. These selection rules do not change OKF conformance.
 
 ### Reviewing every issue
 
