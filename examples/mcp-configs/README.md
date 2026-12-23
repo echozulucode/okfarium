@@ -27,3 +27,5 @@ Desktop, CLI and MCP can share a per-user local index. Indexed answers identify 
 To bypass the persistent index, set `OKFARIUM_NO_INDEX` to the string `1` in the server's `environment` (OpenCode) or `env` (Claude Desktop / Antigravity) object. In Claude Code add `--env OKFARIUM_NO_INDEX=1` before `--` in the registration command. Start a fresh connection after changes. This is a per-process choice and does not delete an existing cache.
 
 References: [Claude Code](https://code.claude.com/docs/en/mcp), [Claude Desktop configuration](https://py.sdk.modelcontextprotocol.io/get-started/real-host/), [Antigravity](https://antigravity.google/docs/mcp/?tab=ide), [OpenCode 2.x](https://opencode.ai/docs/mcp-servers/), [OpenCode 1.x](https://opencode.ai/v1/docs/mcp-servers/).
+
+A configured repository may contain one marked bundle. Check the relative selection notice in **list_bundles**. For multiple matches configure each desired subfolder explicitly. Listing checks markers and cached titles without capturing all pages. Before a no-index session reads pages, only the folder label and discovery status are available.

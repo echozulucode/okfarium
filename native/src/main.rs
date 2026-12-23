@@ -113,6 +113,13 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         return Err("Wrong arguments. See --help.".into());
     }
     let path = Path::new(pos[0]);
+    let resolved;
+    let path = if path.is_dir() {
+        resolved = okfarium_core::discovery::cli_root(path)?;
+        resolved.as_path()
+    } else {
+        path
+    };
     let maintenance = matches!(cmd, "index-status" | "index-refresh");
     let explicit_index = maintenance || indexed || generation.is_some();
     if generation.is_some() && matches!(cmd, "validate" | "graph") && !indexed {

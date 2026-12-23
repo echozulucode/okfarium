@@ -62,6 +62,19 @@ impl Registry {
         })
     }
 
+    pub fn replace(&self, old: &Path, new: &Path) -> Result<(), String> {
+        self.edit(|roots| {
+            if !roots.iter().any(|p| p == old) {
+                return Err("Saved folder changed.".into());
+            }
+            roots.retain(|p| p != old);
+            if !roots.iter().any(|p| p == new) {
+                roots.push(new.to_owned())
+            }
+            Ok(true)
+        })
+    }
+
     pub fn forget(&self, root: &Path) -> Result<(), String> {
         self.edit(|roots| {
             let count = roots.len();
@@ -155,6 +168,23 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        fs::remove_file(home.join(FILE)).unwrap();
+        fs::remove_file(home.join("bundles.lock")).unwrap();
+        fs::remove_dir(home).unwrap();
+    }
+
+    #[test]
+    fn replace_only_an_existing_registration_and_merge_duplicates() {
+        let home = sandbox();
+        let registry = Registry::new(home.clone()).unwrap();
+        let parent = home.join("project");
+        let inner = parent.join("knowledge");
+        registry.remember(&parent).unwrap();
+        registry.remember(&inner).unwrap();
+        assert_eq!(registry.roots().unwrap(), [parent.clone(), inner.clone()]);
+        registry.replace(&parent, &inner).unwrap();
+        assert!(registry.replace(&parent, &parent).is_err());
+        assert_eq!(registry.roots().unwrap(), [inner]);
         fs::remove_file(home.join(FILE)).unwrap();
         fs::remove_file(home.join("bundles.lock")).unwrap();
         fs::remove_dir(home).unwrap();

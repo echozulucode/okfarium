@@ -118,8 +118,8 @@ issues:
     observed: 'With OKFARIUM_NO_INDEX=1, list_bundles captures every configured bundle (native/src/mcp.rs:128-132). README says that the server connects without reading bundle contents.'
     expected: 'Listing bundles stays cheap in both modes, or the README names the difference.'
     trace_link: ../features/access_bundles_from_an_assistant.feature
-    status: open
-    next_action: 'Report the folder label without a capture.'
+    status: resolved
+    next_action: 'Keep no-index listing free of page capture.'
     history:
       - 2026-12-23: Found while the documentation was checked against commit e29f39d.
   - id: OKF-I015
@@ -150,3 +150,13 @@ issues:
     next_action: 'Exercise the full interactive updater path using a disposable test profile and two advancing signed builds before declaring the next updater release fully qualified.'
     history:
       - 2026-12-23: v0.1.9 published as manual bootstrap after automated qualification; first real advancing in-app installation remains separate.
+
+  - id: OKF-I018
+    title: Discover bundles below the selected repository
+    observed: Opening a parent folder misplaces the root index and breaks root-relative links.
+    expected: Open a unique marked bundle and let the reader resolve ambiguity.
+    trace_link: ../features/local_bundle_library.feature
+    status: resolved
+    next_action: Retain discovery and scope regression tests.
+    history:
+      - 2026-12-23: Added bounded discovery and explicit saved-folder choices.

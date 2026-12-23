@@ -25,6 +25,70 @@ fn picked_path(file: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
     file.into_path().map_err(|e| e.to_string())
 }
 
+fn open_folder(
+    app: &tauri::AppHandle,
+    path: &std::path::Path,
+    saved: bool,
+) -> Result<Option<catalog::Repo>, String> {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
+    let discovery = okfarium_core::discovery::discover(path)?;
+    let mut selection = None;
+    if saved || (!discovery.top_index && discovery.marked.len() != 1) {
+        for candidate in discovery.marked.iter().chain(&discovery.possible) {
+            let action = if saved {
+                "Replace the saved folder with"
+            } else {
+                "Open"
+            };
+            let question = format!(
+                "{action} {candidate}?\n\nSelected folder: {}\nChoose No to skip this candidate or Cancel to stop choosing.",
+                path.display()
+            );
+            match app
+                .dialog()
+                .message(question)
+                .title("Choose a bundle")
+                .buttons(MessageDialogButtons::YesNoCancel)
+                .blocking_show_with_result()
+            {
+                MessageDialogResult::Yes => {
+                    selection = Some((
+                        discovery.choose(candidate)?,
+                        Some(format!("Opened bundle in {candidate}.")),
+                    ));
+                    break;
+                }
+                MessageDialogResult::No => (),
+                _ if saved => break,
+                _ => return Ok(None),
+            }
+        }
+    }
+    let (root, notice) = if let Some(choice) = selection {
+        choice
+    } else if saved {
+        (
+            discovery.root.clone(),
+            discovery
+                .automatic()
+                .ok()
+                .and_then(|(r, n)| if r == discovery.root { n } else { None }),
+        )
+    } else if discovery.marked.len() > 1 && !discovery.top_index {
+        return Ok(None);
+    } else {
+        discovery.automatic()?
+    };
+    let mut repo = catalog::scan(&root)?;
+    repo.notice = notice;
+    if saved && root != discovery.root {
+        app.state::<BundleProfile>()
+            .registry()?
+            .replace(path, &root)?;
+    }
+    Ok(Some(repo))
+}
+
 #[tauri::command]
 async fn add_repo(app: tauri::AppHandle) -> Result<Option<RepoInfo>, String> {
     let Some(file) = app
@@ -38,7 +102,9 @@ async fn add_repo(app: tauri::AppHandle) -> Result<Option<RepoInfo>, String> {
     let root = picked_path(file)?;
     let _ = app.emit_to("main", "bundle-indexing", ());
     tauri::async_runtime::spawn_blocking(move || {
-        let repo = catalog::scan(&root)?;
+        let Some(repo) = open_folder(&app, &root, false)? else {
+            return Ok(None);
+        };
         let canonical = repo.root().to_owned();
         let profile = app.state::<BundleProfile>();
         let state = app.state::<Mutex<Catalog>>();
@@ -359,11 +425,24 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
             return Ok(report.clone());
         }
         let mut report = RestoreReport::default();
+        // The native dialog plugin is available now, including for --open-bundle.
+        for path in startup_folders() {
+            match open_folder(&app, &path, false) {
+                Ok(Some(repo)) => {
+                    state.lock().map_err(|e| e.to_string())?.insert(repo)?;
+                }
+                Ok(None) => (),
+                Err(error) => {
+                    report.warning = Some(format!("Could not open requested bundle. {error}"))
+                }
+            }
+        }
         match profile.registry().and_then(Registry::roots) {
             Ok(roots) => {
                 for root in roots {
-                    match catalog::scan(&root) {
-                        Ok(repo) => {
+                    match open_folder(&app, &root, true) {
+                        Ok(None) => continue,
+                        Ok(Some(repo)) => {
                             let info = state.lock().map_err(|e| e.to_string())?.insert(repo)?;
                             let _ = app.emit_to(
                                 "main",
@@ -469,20 +548,21 @@ fn add_bundle_persists_before_reporting_success() {
     std::fs::remove_dir(dir).unwrap();
 }
 
-fn main() {
-    let mut catalog = Catalog::default();
+fn startup_folders() -> Vec<PathBuf> {
+    let mut paths = vec![];
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--open-bundle" {
-            if let Some(path) = args.next() {
-                if let Err(error) =
-                    catalog::scan(&PathBuf::from(path)).and_then(|repo| catalog.insert(repo))
-                {
-                    eprintln!("Could not open requested bundle: {error}");
-                }
-            }
+        if arg == "--open-bundle"
+            && let Some(path) = args.next()
+        {
+            paths.push(PathBuf::from(path))
         }
     }
+    paths
+}
+
+fn main() {
+    let catalog = Catalog::default();
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder

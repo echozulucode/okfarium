@@ -136,6 +136,15 @@ impl Store {
         ).optional().map_err(db_error)
     }
 
+    /// Listing needs only the root title, even for a large index page or receipt.
+    pub fn bundle_title(&self, generation: &str) -> Result<Option<String>> {
+        self.check_root()?;
+        let Some(conn) = self.reader()? else {
+            return Ok(None);
+        };
+        conn.query_row("SELECT f.title FROM file f JOIN generation g ON f.generation=g.seq WHERE g.key=?1 AND f.path='index.md' AND f.title<>'index.md'",[generation],|row|row.get(0)).optional().map_err(db_error)
+    }
+
     /// Read the exact captured bytes, not the source working tree.
     pub fn read(&self, generation: Option<&str>, path: &str) -> Result<Value> {
         self.query(generation, |conn, seq, snapshot, receipt| {

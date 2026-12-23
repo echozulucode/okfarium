@@ -37,7 +37,10 @@ function nav(){
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
  const filter=$('bundleFilter').value.toLowerCase();
- for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter))row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+ for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter)){
+  row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+  if(r.notice)put('small',r.notice,f,'bundle-notice');
+ }
  let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=restoring||refreshing||forgetting;
  for(const path of pendingRoots){
   if(filter&&!path.toLowerCase().includes(filter))continue;

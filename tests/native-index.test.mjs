@@ -59,6 +59,7 @@ test('indexed stdio starts without building and shares a refresh with CLI across
     assert.ok(invalid.isError);
     await assert.rejects(access(home),{code:'ENOENT'});
     const hits=await Promise.all(active.map(c=>call(c,'search',{bundle,query:'one observation'})));
+    assert.equal((await call(active[0],'list_bundles')).bundles[0].label,'Bench Notes');
     const gen=hits[0].snapshot.generation;
     assert.match(gen,/^[0-9a-f]{64}$/);
     assert.ok(hits.every(r=>r.results[0].path===path && r.snapshot.generation===gen

@@ -123,3 +123,22 @@ Feature: Local bundle library
     When the reader restarts Desktop
     Then Desktop shows the reason
     And it does not describe the folder as missing
+
+  @OKF-I018
+  Scenario: Open a repository with one marked bundle
+    Given the selected folder contains one bundle with an OKF version in its root index
+    When I open the repository
+    Then the name, groups, links and review match opening that bundle directly
+    And the selected subfolder is reported
+
+  @OKF-I018
+  Scenario: Resolve multiple bundle roots
+    Given the selected folder contains several marked bundles
+    Then Desktop offers a choice and automation lists the relative paths without guessing
+
+  @OKF-I018
+  Scenario: Respect the selected root and discovery boundaries
+    Given a root index exists in the chosen folder
+    Then it takes precedence over nested bundles
+    And discovery skips links, hidden folders and dependencies
+    And an incomplete search reports its limit

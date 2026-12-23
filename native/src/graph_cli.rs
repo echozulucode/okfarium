@@ -26,7 +26,8 @@ pub fn run(args: &[String]) -> Result<(u8, String)> {
     let [root, operation, rest @ ..] = strings.as_slice() else {
         return Err("Choose a bundle and action. See graph-index --help.".into());
     };
-    let root = Path::new(root);
+    let resolved = okfarium_core::discovery::cli_root(Path::new(root))?;
+    let root = resolved.as_path();
     let cache = Cache::from_env()?.ok_or("Persistent graph indexing is disabled.")?;
     let build = matches!(*operation, "ensure" | "refresh");
     if matches!(*operation, "status" | "ensure" | "refresh") {

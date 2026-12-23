@@ -70,3 +70,5 @@ These are choices, not gaps:
 - A hosted service, accounts or syncing
 - Links that nobody wrote, such as guesses from similar text
 - A judgment about whether content is true
+
+Repository discovery and inexpensive assistant listing are implemented (OKF-I018 and OKF-I014).

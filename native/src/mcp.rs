@@ -25,15 +25,24 @@ struct GraphAsset {
 }
 struct Bundle {
     root: PathBuf,
+    resolution: std::sync::OnceLock<(PathBuf, Option<String>)>,
     direct: Mutex<Option<Arc<Input>>>,
 }
 impl Bundle {
+    fn resolved(&self) -> Result<&(PathBuf, Option<String>)> {
+        if let Some(r) = self.resolution.get() {
+            okfarium_core::discovery::check_resolved(&r.0)?;
+            return Ok(r);
+        }
+        let choice = okfarium_core::discovery::discover(&self.root)?.automatic()?;
+        Ok(self.resolution.get_or_init(|| choice))
+    }
     fn direct(&self) -> Result<Arc<Input>> {
         let mut cell = self.direct.lock().map_err(|_| "Bundle unavailable.")?;
         if let Some(input) = cell.as_ref() {
             return Ok(Arc::clone(input));
         }
-        let input = Arc::new(Input::capture(&self.root, today())?);
+        let input = Arc::new(Input::capture(&self.resolved()?.0, today())?);
         *cell = Some(Arc::clone(&input));
         Ok(input)
     }
@@ -104,29 +113,39 @@ impl Host {
         }
     }
     fn bundle_status(&self, id: &str, bundle: &Bundle) -> Result<Value> {
+        let (root, notice) = bundle.resolved()?;
+        let label = root
+            .file_name()
+            .and_then(|p| p.to_str())
+            .unwrap_or("Local bundle");
         #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
         if let Some(cache) = &self.0.cache {
-            let snapshot = match cache.open(&bundle.root, false)? {
+            let store = cache.open(root, false)?;
+            let snapshot = match &store {
                 Some(store) => store.current()?,
                 None => None,
             };
-            let label = bundle
-                .root
-                .file_name()
-                .and_then(|p| p.to_str())
-                .unwrap_or("Local bundle");
+
             if let Some(snapshot) = snapshot {
+                let title = store.and_then(|s| s.bundle_title(&snapshot.generation).ok().flatten());
+                let label = title.as_deref().unwrap_or(label);
                 let mut row = serde_json::to_value(snapshot).map_err(|e| e.to_string())?;
                 row["id"] = json!(id);
                 row["label"] = json!(label);
                 row["indexStatus"] = json!("cached");
+                row["notice"] = json!(notice);
                 row["freshness"] = json!("not-verified");
                 return Ok(row);
             }
-            return Ok(json!({"id":id,"label":label,"indexStatus":"not-indexed"}));
+            return Ok(json!({"id":id,"label":label,"notice":notice,"indexStatus":"not-indexed"}));
         }
-        let input = bundle.direct()?;
+        let cell = bundle.direct.lock().map_err(|_| "Bundle unavailable.")?;
+        let Some(input) = cell.as_ref() else {
+            return Ok(json!({"id":id,"label":label,"notice":notice,"indexStatus":"disabled"}));
+        };
         let mut row = input.snapshot();
+        row["label"] = json!(label);
+        row["notice"] = json!(notice);
         row["id"] = json!(id);
         row["capture"] = input.capture_receipt();
         Ok(row)
@@ -241,7 +260,7 @@ impl Host {
                 return Err("Generation must be a lowercase SHA-256 identifier.".into());
             }
             let store = cache
-                .open(&bundle.root, pinned.is_none())?
+                .open(&bundle.resolved()?.0, pinned.is_none())?
                 .ok_or("Index snapshot unavailable.")?;
             if name == "index_refresh" {
                 let v = store.refresh(&today())?;
@@ -416,6 +435,7 @@ pub async fn serve(roots: Vec<PathBuf>) -> Result<()> {
             format!("bundle-{}", i + 1),
             Bundle {
                 root: std::path::absolute(path).map_err(|_| "Invalid bundle folder.")?,
+                resolution: Default::default(),
                 direct: Mutex::new(None),
             },
         ));

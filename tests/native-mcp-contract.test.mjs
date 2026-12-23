@@ -55,16 +55,18 @@ test('native MCP discovers read-only tools and bundles without revealing host di
     const {bundles} = (await call(c, 'list_bundles')).structuredContent;
     assert.deepEqual(bundles.map(x => x.id), [b,'bundle-2']);
     for (const entry of bundles) {
-      assert.deepEqual(Object.keys(entry).sort(), ['capture','digest','fileCount','id']);
-      assert.match(entry.digest, /^[a-f0-9]{64}$/);
+      assert.equal(entry.indexStatus,'disabled');
+      assert.equal(typeof entry.label,'string');
+      assert.equal(entry.digest,undefined);
     }
-    assert.notEqual(bundles[0].digest, bundles[1].digest);
+
     const first = (await call(c, 'search', {bundle:b, query:'WorkshopOnlyObservation'})).structuredContent;
     const last = (await call(c, 'search', {bundle:'bundle-2', query:'WorkshopOnlyObservation'})).structuredContent;
     assert.equal(first.total, 0);
     assert.equal(last.total, 1);
     assert.equal(last.results[0].path, cold);
-    assert.equal(last.snapshot.digest, bundles[1].digest);
+    assert.notEqual(first.snapshot.digest,last.snapshot.digest);
+    assert.equal(last.snapshot.digest,(await call(c,'list_bundles')).structuredContent.bundles[1].digest);
   });
 });
 
@@ -200,4 +202,39 @@ test('explicit index-less root uses the OKF 0.3 profile without inventing a decl
     assert.equal(review.reviewStatus, report.reviewStatus);
     assert.deepEqual(review.snapshot, report.snapshot);
   });
+});
+
+test('repository discovery respects markers, ambiguity, plain indexes, scope and depth', async t=>{
+  const {mkdir,symlink}=await import('node:fs/promises');
+  const root=await mkdtemp(join(tmpdir(),'discovery-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const parent=join(root,'project'), inner=join(parent,'knowledge');
+  await cp(demo,inner,{recursive:true});
+  await cp(demo,join(parent,'node_modules','ignore'),{recursive:true});
+  await cp(demo,join(parent,'.hidden'),{recursive:true});
+  await symlink(demo,join(parent,'outside'),'junction');
+  const check=dir=>spawnSync(exe,['validate',dir],{encoding:'utf8'});
+  const list=()=>using([parent],async c=>(await call(c,'list_bundles')).structuredContent.bundles[0]);
+  assert.match(check(parent).stderr,/knowledge/);
+  assert.deepEqual(JSON.parse(check(parent).stdout),JSON.parse(check(inner).stdout));
+  assert.match((await list()).notice,/knowledge/);
+  await cp(demo,join(parent,'second'),{recursive:true});
+  assert.equal(check(parent).status,2);
+  assert.match((await list()).error,/knowledge, second/);
+  await writeFile(join(parent,'index.md'),'# Plain');
+  assert.match((await list()).notice,/knowledge, second/);
+  await writeFile(join(parent,'index.md'),'---\nokf_version: "0.3"\n---\n');
+  assert.equal((await list()).notice,null);
+  const site=join(root,'site');
+  await mkdir(join(site,'web'),{recursive:true});
+  await writeFile(join(site,'web','index.md'),'---\ntitle: Home\n---\n');
+  assert.match(check(site).stderr,/possible bundle roots: web/);
+  await mkdir(join(site,...Array(9).fill('deep')),{recursive:true});
+  assert.match(check(site).stderr,/discovery limit/);
+  await writeFile(join(root,'a.md'),'# A');
+  assert.match(check(join(site,'web')).stderr,/^$/);
+  const empty=join(root,'plain');
+  await mkdir(empty);
+  await writeFile(join(empty,'a.md'),'# A');
+  assert.match(check(empty).stderr,/No bundle start/);
 });

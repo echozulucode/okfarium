@@ -13,9 +13,11 @@ pub struct RepoInfo {
     root: String,
     count: usize,
     skipped: usize,
+    notice: Option<String>,
     generation: Option<String>,
 }
 pub struct Repo {
+    pub notice: Option<String>,
     root: PathBuf,
     name: String,
     docs: Vec<Doc>,
@@ -147,6 +149,7 @@ pub fn scan(input: &Path) -> Result<Repo, String> {
     load(input, false)
 }
 pub fn refresh(input: &Path) -> Result<Repo, String> {
+    okfarium_core::discovery::check_resolved(input)?;
     load(input, true)
 }
 fn load(input: &Path, refresh: bool) -> Result<Repo, String> {
@@ -191,6 +194,7 @@ fn load_large(root: PathBuf, refresh: bool) -> Result<Repo, String> {
         .and_then(|a| a.metadata["title"].as_str().map(str::to_owned))
         .unwrap_or_else(|| bundle_name(&root));
     Ok(Repo {
+        notice: None,
         root,
         name,
         docs: Vec::new(),
@@ -221,11 +225,10 @@ fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
         }
         .snapshot;
         let name = store
-            .read(Some(&snapshot.generation), "index.md")
-            .ok()
-            .and_then(|v| v["title"].as_str().map(str::to_owned))
+            .bundle_title(&snapshot.generation)?
             .unwrap_or_else(|| bundle_name(&root));
         return Ok(Repo {
+            notice: None,
             root,
             name,
             docs: Vec::new(),
@@ -290,6 +293,7 @@ fn construct(
                 .to_owned()
         });
     Repo {
+        notice: None,
         root,
         name,
         count: docs.len(),
@@ -315,6 +319,7 @@ impl Repo {
     fn info(&self, id: usize) -> RepoInfo {
         RepoInfo {
             id,
+            notice: self.notice.clone(),
             name: self.name.clone(),
             root: self.root.to_string_lossy().into_owned(),
             count: self.count,
@@ -662,6 +667,7 @@ mod tests {
     #[test]
     fn repo_identity_and_exact_snapshot_paths() {
         let repo = |name: &str| Repo {
+            notice: None,
             root: PathBuf::from(name),
             name: name.into(),
             docs: vec![Doc {

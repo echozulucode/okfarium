@@ -60,7 +60,7 @@ Feature: Access bundles from an assistant
     Then the connection and discovery succeed
     And discovery does not build the bundle index
 
-  @planned @OKF-I014
+  @OKF-I014
   Scenario: List bundles without reading them when the index is off
     Given the operator turned the shared index off
     When the assistant asks which bundles are available

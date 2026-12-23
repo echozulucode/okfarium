@@ -83,3 +83,7 @@ Use `just build-offline` for a build with cached Cargo dependencies, then `just 
 CLI validation and graph accept a bundle folder or snapshot JSON with `files` and `asOf`. Exit code 0 is a structural pass, 1 means failed structural checks or unsupported version (best-effort output), and 2 means the operation could not run. Advisory-only findings do not change the exit code. An incomplete direct Markdown capture exits 1 and records an omission receipt rather than a conformance pass. An indexed refresh rejects an incomplete capture and keeps any previous generation. A supplied snapshot does not establish filesystem completeness. An explicitly selected folder may omit the bundle index; the index-less default is OKF 0.3, not an inferred declaration. Reports and graphs may contain titles, local relative paths, and excerpts; keep exports of private bundles private.
 
 Apache License 2.0. See [NOTICE](NOTICE), [source provenance](docs/source-provenance.md) and the [candidate status](docs/status.md).
+
+### Opening repositories
+
+A root **index.md** takes precedence. Otherwise a single subfolder with **okf_version** in index frontmatter opens automatically. Multiple matches require a choice. Desktop also offers unversioned frontmatter candidates. Without a marker the selected folder remains usable. Discovery skips hidden and dependency folders and links. Select a narrower folder if discovery reaches 8 levels, 100,000 entries or 16 MiB of marker reads. These selection rules do not change OKF conformance.

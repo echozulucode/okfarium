@@ -14,6 +14,7 @@ pub mod cache_runtime;
 #[cfg(feature = "sqlite-index")]
 pub mod sqlite_index;
 
+pub mod discovery;
 mod review;
 pub use review::{explorer_html, front as parse_frontmatter, graph_html, inspect, review_html};
 
