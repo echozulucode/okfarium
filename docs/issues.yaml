@@ -5,7 +5,7 @@ issues:
     expected: A large saved library survives restart and supports bounded indexed search and on-demand reading.
     trace_link: library-scale-plan.md
     status: resolved
-    next_action: Ubuntu package qualification passed; run hosted Windows upgrade rehearsal and obtain remaining clean-VM evidence.
+    next_action: Ubuntu package and hosted actual Windows silent installer qualification passed; retain clean-VM interactive verification as a separate gate.
     local_status: Removed numerical cap; optimized Windows 100-root / 50,045-concept restore, prefix, refresh, Reader and tiled graph passed.
     history:
       - 2026-12-22: Confirmed fixed cap in released registry and catalog; not a SQLite limitation.

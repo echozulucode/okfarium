@@ -116,3 +116,5 @@ Windows candidate online and offline installer payload checks passed, including 
 All seven exact-package automated checks passed for v0.1.8, including Ubuntu offline upgrade/uninstall. Four clean Windows VM receipts remain blocked (gate exit 2). Ready for draft staging; dispatch the hosted exact-installer upgrade rehearsal after uploading the draft. See release-0.1.8.md for exact digests.
 
 Draft v0.1.8 staged with all six asset digests verified; tag 0428244. Hosted Windows upgrade verification is blocked before Setup by read-only access to the unpublished draft. Await owner decision; no broadened workflow permissions, publication, or local installation. CodeQL is still in progress.
+
+Hosted actual Windows silent installer lifecycle passed (run 51325647961), with exact binaries/version checks, registry preservation, CLI/MCP and uninstall. CodeQL candidate passed. Draft v0.1.8 remains unpublished for owner review. Interactive actual-installed GUI and four standard-user clean-VM receipts remain open; exact extracted GUI regression passed separately.
