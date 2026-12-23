@@ -14,7 +14,7 @@ The default CLI/MCP path is `%LOCALAPPDATA%\OKFarium\okfarium.exe`. If you selec
     & $okf --version
     & $okf validate 'C:\path\to\bundle'
 
-For MCP use the console executable with separate arguments **mcp** and **--saved**. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. For a restricted client use **mcp --bundle** followed by an absolute folder path instead.
+For MCP use the console executable with separate arguments **mcp** and **--saved**. New and existing saved folders are available by default. Open **Settings → Assistant access** from the lower-left gear (Ctrl+,) and turn off any folder you want to exclude. The app remembers that choice if you add the same folder again. For a restricted client use **mcp --bundle** followed by an absolute folder path instead.
 
 ### Clean Windows release check
 

@@ -11,7 +11,7 @@
   <button id="showSetup" class="icon update-indicator" aria-haspopup="dialog" aria-label="About &amp; Setup" title="About &amp; Setup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/></svg><span id="updateBadge" hidden aria-label="Update available" title="Update available"></span></button>
 </header>
 <main id="workspace">
-  <aside id="bundles"><h2 class="panel-title">Bundles</h2><input id="bundleFilter" type="search" aria-label="Filter bundles" placeholder="Filter bundles…"><div id="repos" class="scroll"></div><p class="panel-note">Add a folder to browse its pages.</p></aside>
+  <aside id="bundles"><h2 class="panel-title">Bundles</h2><input id="bundleFilter" type="search" aria-label="Filter bundles" placeholder="Filter bundles…"><div id="repos" class="scroll"></div><p class="panel-note">Add a folder to browse its pages.</p><div class="settings-dock"><button id="showSettings" aria-haspopup="dialog" aria-keyshortcuts="Control+," title="Settings (Ctrl+,)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 4 .6-2h3.8l.6 2 2 .9 2.1-.9 2.7 2.8-1 2.1.8 2 1.9.6v3.2l-2.1.6-.9 2 1 2-2.7 2.7-2.1-.9-2 .8-.6 2H10l-.6-2-2-.8-2 .9-2.8-2.7 1-2-.9-2-2-.6v-3.2l2-.6.9-2-1-2.1L5.4 4l2 .9z" transform="translate(1 .3) scale(.92)"/><circle cx="12" cy="12.3" r="3.5"/></svg>Settings</button></div></aside>
   <section id="resultsPane" aria-label="Search results">
     <div class="catalog-bar"><span id="scope">All bundles</span><button id="refreshBundle" class="icon" aria-label="Refresh selected bundle" title="Refresh selected bundle from disk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 8A8 8 0 1 0 20 15M20 3v6h-6"/></svg></button><button id="forgetBundle" class="forget-bundle" aria-label="Forget selected bundle" title="Stop opening this bundle without changing its files" hidden>Forget</button><span id="resultsCount" role="status"></span><label>Size <input id="density" type="range" min="145" max="280" step="15" value="190" aria-label="Card size"></label></div>
     <div id="resultScroll" class="scroll"><div id="results"></div></div>
@@ -39,6 +39,31 @@
   </div>
 </section>
 <section id="graphPane" hidden><div class="graphbar"><label for="graphRepo">Graph</label><select id="graphRepo"><option value="">No bundles open</option></select><span id="graphInfo" role="status"></span><button id="import" class="add action-with-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 19V6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v2M3 19h15l3-8H6z"/></svg> Open saved graph</button></div><div id="graphHost"><div id="graphEmpty" class="empty-state"><span class="empty-glyph" aria-hidden="true">◇</span><h2>No bundle open</h2><p>Add a bundle to generate its graph automatically.</p></div></div></section>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="settings-frame">
+    <div class="settings-nav">
+      <h2 id="settingsTitle">Settings</h2>
+      <button id="accessTab" aria-controls="accessPage" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 12l2 2 4-5"/></svg>Assistant access</button>
+      <button id="layoutTab" aria-controls="layoutPage" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M9 10h12"/></svg>Workspace</button>
+    </div>
+    <form method="dialog"><button class="icon" aria-label="Close settings" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    <section id="accessPage" aria-labelledby="accessHeading">
+      <h3 id="accessHeading">Assistant access</h3>
+      <p>Choose which bundles assistants can read with <code>mcp --saved</code>. New bundles are shared by default.</p>
+      <div class="access-tools"><input id="accessFilter" type="search" placeholder="Filter by name or folder…" aria-label="Filter saved bundles"><span id="accessCount"></span></div>
+      <div id="accessRows" class="scroll" role="group" aria-label="Saved bundles"></div>
+      <div id="accessStatus" role="status"></div>
+      <small>Changes apply on the next request. Clients using <code>--bundle</code> have their own folder list.</small>
+    </section>
+    <section id="layoutPage" aria-labelledby="layoutHeading" hidden>
+      <h3 id="layoutHeading">Workspace</h3>
+      <p>Customize the library on this device.</p>
+      <label class="setting-row">Show bundles panel<input id="settingsPanel" type="checkbox" role="switch"></label>
+      <label class="setting-row">Card size <input id="settingsSize" type="range" min="145" max="280" step="15"><output id="sizeValue" for="settingsSize"></output></label>
+      <button class="add" id="restoreLayout">Reset layout</button>
+    </section>
+  </div>
+</dialog>
 <dialog id="setupDialog" aria-labelledby="setupTitle">
   <div class="setup-heading">
     <div><p class="setup-eyebrow">OKF-arium</p><h2 id="setupTitle">About &amp; Setup</h2></div>

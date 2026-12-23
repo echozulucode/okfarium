@@ -70,7 +70,8 @@ Feature: Access bundles from an assistant
   Scenario: Share a newly saved folder by default
     Given an assistant uses saved mode
     When I add a new folder in Desktop
-    Then its Available to assistants switch is visible and checked
+    Then its switch is on in Settings under Assistant access
+    And no sharing controls appear in the bundle list
     And the assistant can read the new bundle without reconnecting
     And an explicitly restricted client still sees only its configured folders
 
@@ -84,7 +85,7 @@ Feature: Access bundles from an assistant
   @OKF-I019
   Scenario: Honor a sharing change in an open connection
     Given the assistant has read a bundle and obtained a graph link
-    When Desktop forgets the bundle or turns off Available to assistants
+    When Desktop forgets the bundle or turns off its switch in Assistant access
     Then the next read and the earlier graph link are refused
     And a newly shared folder can be read without restarting
     And reordering the list never redirects an ID to another folder

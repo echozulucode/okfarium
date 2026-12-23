@@ -42,7 +42,7 @@ Extract the Windows x64 ZIP and open `open-demo.cmd`. The package contains **OKF
 
 For byte-preserving graph redirection, use the native executable directly in PowerShell 7.4+ or run the same command in Command Prompt. Windows PowerShell 5.1 redirection writes UTF-16, which the saved-graph importer does not accept.
 
-For MCP use **mcp --saved** to share the current Desktop library. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. Changes apply to the next call, including reads of graph links. Already delivered content may remain with the assistant or its provider. Desktop can stay closed. Use the full path to the console executable in the client.
+For MCP use **mcp --saved** to share the current Desktop library. New and existing saved folders are available by default. Open **Settings → Assistant access** from the lower-left gear (Ctrl+,) and turn off any folder you want to exclude. The app remembers that choice if you add the same folder again. Changes apply to the next call, including reads of graph links. Already delivered content may remain with the assistant or its provider. Desktop can stay closed. Use the full path to the console executable in the client.
 
 ```json
 {

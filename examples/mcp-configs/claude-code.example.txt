@@ -1,5 +1,5 @@
 Claude Code: use these commands from the workspace you want to configure.
-Use --saved for the live Desktop list. Check Available to assistants on each saved folder.
+Use --saved for the live Desktop list. Review saved folders in Settings > Assistant access.
 The local scope applies only to this workspace and is not committed.
 
 WINDOWS POWERSHELL

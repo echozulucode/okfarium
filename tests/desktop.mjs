@@ -66,9 +66,15 @@ try{
  if(!candidate){
   await p.getByText('Opened bundle in knowledge.',{exact:true}).waitFor();
   await p.getByText('Folder unavailable',{exact:true}).waitFor();
-  const switches=p.getByRole('checkbox',{name:'Available to assistants'});
-  await switches.first().waitFor();
+  assert.equal(await p.locator('#repos input').count(),0);
+  await p.getByRole('button',{name:'Settings',exact:true}).click();
+  const switches=p.locator('#accessRows').getByRole('switch');
+  const navigation=p.getByRole('switch',{name:'Available to assistants: Navigation Notes'});
+  await navigation.waitFor();
   assert.equal(await switches.count(),3,'Session-only bundles do not join the saved library');
+  await p.locator('#accessFilter').fill('navigation');
+  assert.equal(await switches.count(),1);
+  await p.locator('#accessFilter').fill('');
   const sharing=async()=>p.evaluate(()=>window.__TAURI__.core.invoke('assistant_access'));
   const before=await sharing();
   const assistant=new Client({name:'desktop-sharing',version:'1'});
@@ -80,15 +86,26 @@ try{
    assert.ok(unavailable.every(row=>row.indexStatus==='unavailable'));
    const read=()=>assistant.callTool({name:'read_page',arguments:{bundle:shared.id,path:'index.md'}});
    assert.equal((await read()).structuredContent.title,shared.label);
-   await switches.first().click();
+   await navigation.click();
    await p.waitForFunction(async()=>Object.values(await window.__TAURI__.core.invoke('assistant_access')).includes(false));
    assert.ok((await read()).isError);
    assert.equal((await list()).length,2);
-   await switches.first().click();
+   await p.keyboard.press('Escape');
+   await p.keyboard.press('Control+,');
+   await navigation.waitFor();
+   assert.equal(await navigation.isChecked(),false);
+   await navigation.click();
    await p.waitForFunction(async()=>Object.values(await window.__TAURI__.core.invoke('assistant_access')).every(Boolean));
    assert.equal((await read()).structuredContent.title,shared.label);
   }finally{await assistant.close()}
   assert.deepEqual(await sharing(),before);
+  await p.locator('#layoutTab').click();
+  await p.locator('#settingsPanel').click();
+  assert.equal(await p.locator('#showBundles').getAttribute('aria-pressed'),'false');
+  await p.locator('#settingsSize').press('ArrowRight');
+  assert.equal(await p.locator('#density').inputValue(),'205');
+  await p.locator('#restoreLayout').click();
+  await p.getByRole('button',{name:'Close settings'}).click();
   await p.getByText(/Bundle refused.*no eligible Markdown/i).waitFor();
   await p.getByText(/Incomplete capture · 1 omitted/).click();
   await p.getByText('unreadable.md · invalid-markdown-encoding',{exact:true}).waitFor();
@@ -300,9 +317,12 @@ try{
   await p.evaluate(()=>window.__qaPick='saved');
   await add.click();
   await p.locator('#add:enabled').waitFor();
-  const activeSharing=p.locator('#repos button[aria-pressed=true] + .assistant-sharing input');
+  assert.equal(await p.locator('#settingsDialog').isVisible(),false);
+  await p.locator('#showSettings').click();
+  const activeSharing=p.getByRole('switch',{name:'Available to assistants: Navigation Notes'});
   await activeSharing.waitFor();
   assert.ok(await activeSharing.isChecked());
+  await p.keyboard.press('Escape');
   assert.equal(await p.locator('#bundleFilter').inputValue(),'');
  }
  const scope = p.locator('#repos button').filter({hasText:'Bench Notes'}).first();

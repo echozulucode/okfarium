@@ -24,30 +24,6 @@ function applyPanels(){
   $('workspace').classList.toggle('no-'+key,!panels[key]);$(key==='reader'?'reader':'bundles').inert=!panels[key];$(id).setAttribute('aria-pressed',String(panels[key]));
  }
 }
-let sharing=new Map();
-async function loadSharing(){
- try{sharing=new Map(Object.entries(await invoke('assistant_access')))}
- catch(err){sharing=new Map();status('Assistant access unavailable. '+String(err),true)}
-}
-function sharingSwitch(path,host){
- if(!sharing.has(path)&&path.startsWith('\\\\?\\'))path=path.slice(4);
- if(!sharing.has(path))return;
- const label=put('label','',host,'assistant-sharing');
- const toggle=put('input','',label);
- toggle.type='checkbox';toggle.checked=sharing.get(path);
- label.append('Available to assistants');
- label.title='Applies to assistants using mcp --saved. Explicit folder configurations are independent.';
- toggle.onchange=async()=>{
-  const enabled=toggle.checked;
-  toggle.disabled=true;
-  try{
-   await invoke('set_assistant_access',{path,enabled});
-   sharing.set(path,enabled);
-   status(enabled?'Available to assistants using --saved.':'Hidden from assistants using --saved.');
-  }catch(err){status(String(err),true)}
-  finally{nav()}
- };
-}
 function nav(){
  const n=$('repos'),f=document.createDocumentFragment();
  function row(id,label,count,hint){
@@ -63,7 +39,6 @@ function nav(){
  const filter=$('bundleFilter').value.toLowerCase();
  for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter)){
   row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
-  sharingSwitch(r.root,f);
   if(r.notice)put('small',r.notice,f,'bundle-notice');
   if(r.skipped){
    const details=put('details','',f,'bundle-notice');
@@ -89,9 +64,9 @@ function nav(){
   button.disabled=restoring||forgetting||refreshing;
   button.onclick=()=>void forgetBundle({path});
   bindBundleMenu(item,{path});
-  sharingSwitch(path,f);
  }
  n.replaceChildren(f);
+ document.querySelector('#bundles .panel-note').hidden=!!(repos.size||unavailable.length||pendingRoots.length);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
  $('refreshBundle').hidden=repoId===null;
  $('refreshBundle').disabled=refreshing||forgetting;
@@ -208,12 +183,10 @@ $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle f
   if(current?.repo_id===r.id){current=null;currentBody=''}
   unavailable=unavailable.filter(path=>path!==r.root);
   status(r.skipped?'Some items could not be included.':'');
-  await loadSharing();
   $('bundleFilter').value='';
   panels.bundles=true;
   show('library');applyPanels();syncReaderControls();nav();
-  const access=$('repos').querySelector('button[aria-pressed=true] + .assistant-sharing');
-  access?.scrollIntoView({block:'nearest'});
+  $('repos').querySelector('button[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   await find();
  }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
 $('refreshBundle').onclick=async()=>{
@@ -290,7 +263,12 @@ $('library').onclick=()=>show('library');$('graph').onclick=()=>{
  if(tiledSession&&shownGraph===graphRepoId)postTiled(tiledSession,{type:'show-full'});
  void openGraphView()
 };
-$('showBundles').onclick=()=>{panels.bundles=!panels.bundles;savePreference(panelSetting,panels.bundles);applyPanels()};
+function setBundlePanel(visible){
+ panels.bundles=visible;
+ savePreference(panelSetting,visible);
+ applyPanels();
+}
+$('showBundles').onclick=()=>setBundlePanel(!panels.bundles);
 $('showReader').onclick=()=>{if(current)void open(current)};
 $('backArticle').onclick=()=>void goBackArticle();
 $('backToBrowse').onclick=()=>{
@@ -343,13 +321,13 @@ $('showSetup').onclick=()=>void showSetup();
 $('setupDialog').addEventListener('close',()=>$('showSetup').focus());
 $('openQuickStart').onclick=()=>void openSetupDocument('quickStart','openQuickStart');
 $('openMcpExamples').onclick=()=>void openSetupDocument('mcpExamples','openMcpExamples');
-$('resetLayout').onclick=()=>{
+function resetLayout(){
  panels.bundles=true;applyPanels();setCardSize(190);
  savePreference(panelSetting,null);savePreference(densitySetting,null);
- setupStatus('Default layout restored.');
-};
+}
+$('resetLayout').onclick=()=>{resetLayout();setupStatus('Default layout restored.')};
 $('density').oninput=e=>{setCardSize(e.currentTarget.value);savePreference(densitySetting,$('density').value)};
-document.addEventListener('keydown',e=>{if(e.target.closest?.('#setupDialog'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
+document.addEventListener('keydown',e=>{if(e.target.closest?.('dialog'))return;if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openSettings();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
 function syncGraphChoices(){
  const choice=$('graphRepo'), fragment=document.createDocumentFragment();
  for(const r of repos.values())fragment.append(new Option(r.name,String(r.id)));
@@ -485,7 +463,6 @@ let restoreTimer;
  try{
   const report=await invoke('restore_saved_bundles');
   unavailable=report.unavailable;
-  await loadSharing();
   for(const [path,reason] of Object.entries(report.reasons||{}))restoreReasons.set(path,reason);
   for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);
   if(report.warning)status(report.warning,true);
@@ -494,3 +471,92 @@ let restoreTimer;
   clearTimeout(restoreTimer);ready();missing();restoring=false;pendingRoots=[];$('add').disabled=false;nav();if(view==='library')void find();
  }
 })().catch(err=>{restoring=false;$('add').disabled=false;status(String(err),true);nav()});
+
+// Settings read the saved registry on demand, independently of library filtering.
+const settings=$('settingsDialog');
+let accessRequest=0;
+const displayFolder=path=>path.replace(/^\\\\\?\\UNC\\/i,'\\\\').replace(/^\\\\\?\\/,'');
+function filterAccess(){
+ const needle=$('accessFilter').value.trim().toLowerCase();
+ let visible=0;
+ for(const row of $('accessRows').querySelectorAll('label')){
+  row.hidden=!row.textContent.toLowerCase().includes(needle);
+  if(!row.hidden)visible++;
+ }
+ $('accessEmpty').hidden=visible>0;
+}
+function settingsPage(layout){
+ $('accessPage').hidden=layout;
+ $('layoutPage').hidden=!layout;
+ $('accessTab').setAttribute('aria-pressed',String(!layout));
+ $('layoutTab').setAttribute('aria-pressed',String(layout));
+ $('settingsPanel').checked=panels.bundles;
+ $('settingsSize').value=$('density').value;
+ $('sizeValue').value=$('density').value+' px';
+}
+async function openSettings(){
+ const request=++accessRequest;
+ settingsPage(false);
+ const list=$('accessRows'),message=$('accessStatus'),filter=$('accessFilter');
+ list.replaceChildren();
+ filter.value='';filter.disabled=true;
+ $('accessCount').textContent='';
+ message.textContent='Loading saved bundles…';
+ settings.showModal();
+ try{
+  const access=await invoke('assistant_access');
+  if(request!==accessRequest||!settings.open)return;
+  const names=new Map([...repos.values()].map(r=>[displayFolder(r.root),r.name]));
+  const offline=new Set(unavailable.map(displayFolder));
+  const entries=Object.entries(access);
+  const count=()=>{
+   const enabled=Object.values(access).filter(Boolean).length;
+   $('accessCount').textContent=enabled+' of '+entries.length+' shared';
+  };
+  message.textContent='';
+  for(const [path,enabled] of entries){
+   const folder=displayFolder(path),name=names.get(folder)??folder.split(/[\\/]/).pop();
+   const row=put('label','',list,'setting-row');
+   const details=put('span','',row);
+   put('strong',offline.has(folder)?name+' · Unavailable':name,details);
+   put('small',folder,details).title=folder;
+   const toggle=put('input','',row);
+   toggle.type='checkbox';toggle.checked=enabled;
+   toggle.setAttribute('role','switch');
+   toggle.setAttribute('aria-label','Available to assistants: '+name);
+   toggle.title=folder;
+   details.lastChild.id='accessPath'+list.childElementCount;
+   toggle.setAttribute('aria-describedby',details.lastChild.id);
+   toggle.onchange=async()=>{
+    const value=toggle.checked;
+    toggle.disabled=true;
+    try{
+     await invoke('set_assistant_access',{path,enabled:value});
+     if(request!==accessRequest)return;
+     access[path]=value;count();
+     message.textContent=name+(value?' shared.':' hidden from saved-library assistants.');
+    }catch(err){
+     toggle.checked=access[path];
+     if(request===accessRequest)message.textContent='Could not save access. '+String(err);
+    }finally{toggle.disabled=false}
+   };
+  }
+  put('p',entries.length?'No matching bundles.':'Add a bundle to your library to manage access here.',list).id='accessEmpty';
+  count();filterAccess();filter.disabled=!entries.length;
+  if(!filter.disabled&&!$('accessPage').hidden)filter.focus();
+ }catch(err){if(request===accessRequest)message.textContent='Assistant access unavailable. '+String(err)}
+}
+$('showSettings').onclick=openSettings;
+$('accessFilter').oninput=filterAccess;
+$('accessTab').onclick=()=>settingsPage(false);
+$('layoutTab').onclick=()=>settingsPage(true);
+$('settingsPanel').onchange=event=>setBundlePanel(event.target.checked);
+$('settingsSize').oninput=event=>{
+ setCardSize(event.target.value);
+ savePreference(densitySetting,$('density').value);
+ $('sizeValue').value=$('density').value+' px';
+};
+$('restoreLayout').onclick=()=>{
+ resetLayout();
+ settingsPage(true);
+};
