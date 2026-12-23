@@ -114,3 +114,5 @@ Native and Desktop Rust suites, formatting, Node/CLI/MCP regression, and the iso
 Windows candidate online and offline installer payload checks passed, including the exact previous-patch expanded registry test and large graph checks. Ubuntu build still in progress. See the release checklist for checksums and evidence scope.
 
 All seven exact-package automated checks passed for v0.1.8, including Ubuntu offline upgrade/uninstall. Four clean Windows VM receipts remain blocked (gate exit 2). Ready for draft staging; dispatch the hosted exact-installer upgrade rehearsal after uploading the draft. See release-0.1.8.md for exact digests.
+
+Draft v0.1.8 staged with all six asset digests verified; tag 0428244. Hosted Windows upgrade verification is blocked before Setup by read-only access to the unpublished draft. Await owner decision; no broadened workflow permissions, publication, or local installation. CodeQL is still in progress.
