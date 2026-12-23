@@ -54,3 +54,9 @@ documents:
     purpose: C4 architecture, flows, limits and decisions of 0.1.8
   - path: roadmap.md
     purpose: Current limits and the work recorded for them
+  - path: signed-updates-plan.md
+    purpose: Version-bound signed Windows updater and next-release qualification
+  - path: release-0.1.9.md
+    purpose: Signed updater bootstrap test and publication evidence
+  - path: releases/0.1.9.md
+    purpose: User-facing changes since 0.1.8

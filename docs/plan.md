@@ -1,6 +1,6 @@
 # Active plan
 
-Qualify the [0.1.8 release candidate](release-0.1.8.md) following the passed OKF-L1 development-scale benchmark. The roadmap below does not imply that experimental migration or hosted features ship.
+[0.1.9 is published](release-0.1.9.md) with signed Windows updater bootstrap. The next-release updater gate includes an actual interactive installed-app update to a newer signed candidate, not merely the isolated check/download and silent Setup tests. The roadmap below does not imply that experimental migration or hosted features ship.
 
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.
 
