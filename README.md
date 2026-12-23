@@ -120,3 +120,5 @@ Use **--link-reasons** to flag resolved concept links without explanatory text a
 ### Links around one page
 
 Run **okfarium links ./examples/bench-notes concepts/cold-start.md** for resolved incoming and outgoing references, source lines and short excerpts. Filter with **--direction incoming** or **--direction outgoing**. The default is **both**. Self-links appear once. Follow **pagination.nextOffset** with **--offset**. The default page holds 100 occurrences and **--limit** accepts 1–1000. Use **--indexed --generation ID** to keep the same saved snapshot across requests.
+
+Desktop uses the title or first Markdown heading of each top-level folder’s **index.md** as its category label. The folder name remains the fallback and determines the color.

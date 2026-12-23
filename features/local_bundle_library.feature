@@ -148,3 +148,8 @@ Feature: Local bundle library
     When Desktop starts
     Then the saved folder opens without asking about replacements
     And its registration and sharing settings remain unchanged
+
+  Scenario: Keep authored category names
+    Given a category index supplies a title or a first heading
+    Then the Library and graphs use the authored label
+    And the folder key still determines its color

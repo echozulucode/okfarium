@@ -8,6 +8,7 @@ use std::{
 };
 #[derive(Clone, Serialize)]
 pub struct RepoInfo {
+    categories: BTreeMap<String, String>,
     id: usize,
     name: String,
     root: String,
@@ -18,6 +19,7 @@ pub struct RepoInfo {
     generation: Option<String>,
 }
 pub struct Repo {
+    categories: BTreeMap<String, String>,
     pub notice: Option<String>,
     root: PathBuf,
     name: String,
@@ -195,6 +197,9 @@ fn load_large(root: PathBuf, refresh: bool) -> Result<Repo, String> {
         .and_then(|a| a.metadata["title"].as_str().map(str::to_owned))
         .unwrap_or_else(|| bundle_name(&root));
     Ok(Repo {
+        categories: store
+            .category_titles(&manifest.generation)
+            .map_err(|e| e.to_string())?,
         notice: None,
         root,
         name,
@@ -229,6 +234,7 @@ fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
             .bundle_title(&snapshot.generation)?
             .unwrap_or_else(|| bundle_name(&root));
         return Ok(Repo {
+            categories: store.category_titles(&snapshot.generation)?,
             notice: None,
             root,
             name,
@@ -292,6 +298,10 @@ fn construct(
                 .to_owned()
         });
     Repo {
+        categories: docs
+            .iter()
+            .filter_map(|d| okfarium_core::category_title(&d.path, &d.body))
+            .collect(),
         notice: None,
         root,
         name,
@@ -317,6 +327,7 @@ impl Repo {
 
     fn info(&self, id: usize) -> RepoInfo {
         RepoInfo {
+            categories: self.categories.clone(),
             id,
             notice: self.notice.clone(),
             name: self.name.clone(),
@@ -647,6 +658,7 @@ mod tests {
     #[test]
     fn repo_identity_and_exact_snapshot_paths() {
         let repo = |name: &str| Repo {
+            categories: Default::default(),
             notice: None,
             root: PathBuf::from(name),
             name: name.into(),

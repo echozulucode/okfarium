@@ -406,3 +406,32 @@ fn relevance_survives_folder_renames_and_retained_generations() {
         previous = Some(generation);
     }
 }
+
+#[test]
+fn category_display_names_use_the_pinned_index() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let graph = store.exact_graph();
+    let dir = fixture.0.join("bundle/ai-tools");
+    fs::create_dir(&dir).unwrap();
+    let mut old = None;
+    for (body, expected) in [
+        ("---\ntitle: AI and CLI\n---\n# Other", "AI and CLI"),
+        ("## Using **AI** and SQL", "Using AI and SQL"),
+    ] {
+        fs::write(dir.join("index.md"), body).unwrap();
+        let id = store.refresh(DATE).unwrap().snapshot.generation;
+        let gid = graph.refresh(DATE, || Ok(())).unwrap().manifest.generation;
+        assert_eq!(store.category_titles(&id).unwrap()["ai-tools"], expected);
+        assert_eq!(graph.category_titles(&gid).unwrap()["ai-tools"], expected);
+        if let Some(previous) = old.as_deref() {
+            assert_eq!(
+                store.category_titles(previous).unwrap()["ai-tools"],
+                "AI and CLI"
+            )
+        }
+        old = Some(id);
+    }
+    assert!(crate::category_title("ai-tools/index.md", "plain text").is_none());
+    assert!(crate::category_title("ai-tools/sub/index.md", "# Nested").is_none());
+}

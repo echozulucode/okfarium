@@ -363,6 +363,7 @@ $('fit').onclick=fit;$('plus').onclick=()=>zoom(1.35);$('minus').onclick=()=>zoo
 $('filter').onchange=()=>{kind=$('filter').value===''?null:Number($('filter').value);tileFailure='';note('');drawSoon()};
 const map=$('group-map'), groupCards=$('map-groups'), pageCards=$('map-pages'), mapStatus=$('map-status');
 function groupName(key){
+ if(manifest?.categories&&Object.hasOwn(manifest.categories,key))return bundleCategory.name(key,manifest.categories);
  if(key==='(root)')return bundleCategory.name(key);
  const acronyms=new Set(['ai','c2000','dsp','fpga','gpu','hdl','io','rf','soc','v2x']);
  return key.split(/[-_ ]+/u).filter(Boolean).map(word=>acronyms.has(word.toLowerCase())?

@@ -137,8 +137,8 @@ async function find(){
    const key=bundleCategory.key(e.path);
    b.style.setProperty('--category',bundleCategory.color(key));
    const body=put('div','',b,'card-body');
-   const category=put('span',bundleCategory.name(key),body,'card-category');
-   category.title=bundleCategory.name(key);
+   const category=put('span',bundleCategory.name(key,repos.get(e.repo_id)?.categories),body,'card-category');
+   category.title=category.textContent;
    const title=put('span','',body,'card-title');
    markCardText(title,e.title,query);
    const tags=e.tags||[];
@@ -368,7 +368,7 @@ function renderGraph(data,label,localId=null){
   $('graphHost').replaceChildren(frame);$('graphInfo').textContent='';return;
  }
  tiledSession=null;frame.src='graph.html';
- frame.onload=()=>frame.contentWindow.postMessage({type:'okfarium-graph-projection',data,allowOpen:localId!==null},'*');$('graphHost').replaceChildren(frame);
+ frame.onload=()=>frame.contentWindow.postMessage({type:'okfarium-graph-projection',data,categories:repos.get(localId)?.categories,allowOpen:localId!==null},'*');$('graphHost').replaceChildren(frame);
  const warnings=[];
  if(data.capture?.status==='incomplete')warnings.push('Some bundle items were not included.');
  else if(data.conformant===false)warnings.push('Bundle checks did not pass.');

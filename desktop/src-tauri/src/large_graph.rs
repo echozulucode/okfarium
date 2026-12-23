@@ -502,7 +502,7 @@ pub(crate) fn prepare(root: &Path, refresh: bool, layouts: &Mutex<Layouts>) -> R
         layout
     };
     Ok(
-        json!({"schemaVersion":"okfarium-tiled/1","layout":LAYOUT,"generation":layout.generation,
+        json!({"schemaVersion":"okfarium-tiled/1","categories":store.category_titles(&manifest.generation).map_err(|e|e.to_string())?,"layout":LAYOUT,"generation":layout.generation,
         "bounds":layout.bounds,"groups":&layout.groups[..layout.overview_groups],
         "totalGroups":layout.groups.len(),"summaries":layout.summaries,
         "overviewEdgeCount":layout.overview_edge_count,"overviewDrawn":layout.overview_edges,

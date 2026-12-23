@@ -14,6 +14,7 @@ const help=process.env.OKFARIUM_INSTALLED_HELP;
 const appDir=join(home,'staged app'),project=join(home,'fictional project'),demo=join(project,'knowledge');
 await cp(resolve(candidate??'.','examples/bench-notes'),demo,{recursive:true});
 if(!candidate){
+ await writeFile(join(demo,'concepts/index.md'),'## AI and **CLI**\n\n- [Start](cold-start.md)\n');
  const path=join(demo,'concepts/cold-start.md');
  const {readFile}=await import('node:fs/promises');
  const draft=await readFile(path,'utf8');
@@ -142,7 +143,7 @@ try{
  let coldCategoryColor;
  if(!candidate){
   await coldCard.waitFor();
-  assert.equal(await coldCard.locator('.card-category').textContent(),'Concepts');
+  assert.equal(await coldCard.locator('.card-category').textContent(),'AI and CLI');
   assert.deepEqual(await coldCard.locator('.card-tag').allTextContents(),['bench','diagnostics','Simulator']);
   assert.equal(await coldCard.locator('.card-extra').textContent(),'+1');
   coldCategoryColor=await coldCard.evaluate(el=>getComputedStyle(el).borderInlineStartColor);
@@ -187,7 +188,7 @@ try{
  await graph.getByRole('button',{name:'Curved links'}).click();
  assert.equal(await graph.getByRole('button',{name:'Curved links'}).getAttribute('aria-pressed'),'false');
  await graph.getByRole('button',{name:'Details'}).click();
- await graph.getByRole('button',{name:/Concepts/}).click();
+ await graph.getByRole('button',{name:candidate?/Concepts/:/AI and CLI/}).click();
  await graph.getByRole('button',{name:'Fit graph',exact:true}).click();
  await zoom.filter({hasText:/^100%/}).waitFor();
  const viewport=await graph.locator('#viewport').boundingBox();

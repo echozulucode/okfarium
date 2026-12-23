@@ -417,6 +417,34 @@ pub fn read_bounded(path: &Path, max: usize) -> Result<String> {
         .map(str::to_owned)
         .unwrap_or(data))
 }
+/// Only the first directory defines a category. Its index supplies a display label.
+pub fn category_title(path: &str, raw: &str) -> Option<(String, String)> {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let key = path.strip_suffix("/index.md")?;
+    if key.is_empty() || key.contains('/') {
+        return None;
+    }
+    let (body, fm, _, _) = parse_frontmatter(raw);
+    if let Some(title) = fm["title"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        return Some((key.into(), clip(title, 200)));
+    }
+    let mut heading = false;
+    let mut text = String::new();
+    for event in Parser::new(body) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => heading = true,
+            Event::Text(t) | Event::Code(t) if heading => text.push_str(&t),
+            Event::End(TagEnd::Heading(_)) => break,
+            _ => (),
+        }
+    }
+    (!text.trim().is_empty()).then(|| (key.into(), clip(text.trim(), 200)))
+}
+
 pub fn page_title(f: &File) -> String {
     let parsed = review::front(&f.content);
     if let Some(x) = parsed

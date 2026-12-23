@@ -68,6 +68,24 @@ fn register_rank(conn: &Connection, query: &str) -> rusqlite::Result<()> {
     )
 }
 
+fn category_titles(
+    conn: &Connection,
+    seq: i64,
+    sql: &str,
+) -> rusqlite::Result<std::collections::BTreeMap<String, String>> {
+    let mut stmt = conn.prepare(sql)?;
+    let mut rows = stmt.query([seq])?;
+    let mut titles = std::collections::BTreeMap::new();
+    while let Some(row) = rows.next()? {
+        if let Some((key, title)) =
+            crate::category_title(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?)
+        {
+            titles.insert(key, title);
+        }
+    }
+    Ok(titles)
+}
+
 fn library_phrase(query: &str) -> String {
     query
         .split(|c: char| !c.is_alphanumeric())
@@ -153,6 +171,19 @@ impl Store {
             [],
             read_snapshot,
         ).optional().map_err(db_error)
+    }
+
+    pub fn category_titles(
+        &self,
+        generation: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
+        self.query(Some(generation), |c, seq, _, _| {
+            category_titles(
+                c,
+                seq,
+                "SELECT path,body FROM file WHERE generation=?1 AND path GLOB '*/index.md'",
+            )
+        })
     }
 
     /// Listing needs only the root title, even for a large index page or receipt.

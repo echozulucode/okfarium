@@ -7,7 +7,9 @@ function receive(event) {
  'use strict';
 const $=id=>document.getElementById(id), d=event.data.data, ns='http://www.w3.org/2000/svg';
 const concept=d.pages.filter(p=>p.kind==='concept').sort((a,b)=>a.path.localeCompare(b.path));
-const {key:categoryKey,name,color}=bundleCategory;
+const {key:categoryKey,color}=bundleCategory;
+const titles=event.data.categories??Object.fromEntries(d.pages.filter(p=>/^[^/]+\/index\.md$/.test(p.path)&&p.title!=='index.md').map(p=>[categoryKey(p.path),p.title]));
+const name=key=>bundleCategory.name(key,titles);
 const topics=new Map(), by=new Map(); for(const p of concept){const key=categoryKey(p.path); if(!topics.has(key))topics.set(key,{key,nodes:[],edges:new Map(),color:color(key)});p.group=topics.get(key);p.group.nodes.push(p);p.edges=[];by.set(p.path,p)}
 const raw=d.links.filter(e=>e.kind!=='contents'&&by.has(e.from)&&by.has(e.to)), edgeIndex=new Map();
 for(const e of raw){const key=JSON.stringify([e.from,e.to,e.kind]);if(!edgeIndex.has(key)){const edge={a:by.get(e.from),b:by.get(e.to),kind:e.kind,occ:[]};edgeIndex.set(key,edge);edge.a.edges.push(edge);if(edge.b!==edge.a)edge.b.edges.push(edge)}edgeIndex.get(key).occ.push(e)}

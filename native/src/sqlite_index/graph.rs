@@ -828,6 +828,19 @@ impl GraphStore {
         self.library_files_at(generation, &paths)
     }
 
+    pub fn category_titles(
+        &self,
+        generation: &str,
+    ) -> ReadResult<std::collections::BTreeMap<String, String>> {
+        self.read(generation, |c, rev| {
+            Ok(super::category_titles(
+                c,
+                rev,
+                "SELECT path,body FROM source WHERE rev=?1 AND path GLOB '*/index.md'",
+            )?)
+        })
+    }
+
     pub fn library_count(&self, generation: &str) -> ReadResult<usize> {
         self.read(generation, |conn, rev| {
             Ok(
