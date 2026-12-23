@@ -218,7 +218,11 @@ fn cancellation_and_incomplete_capture_do_not_replace_the_last_good_generation()
     assert_eq!(canceled.unwrap_err(), "test cancel");
     assert_eq!(s.current().unwrap(), Some(initial.clone()));
     f.put("large.md", &"x".repeat(FILE_BYTES + 1));
-    assert!(s.refresh(DATE, || Ok(())).unwrap_err().contains("512 KiB"));
+    assert!(
+        s.refresh(DATE, || Ok(()))
+            .unwrap_err()
+            .contains("markdown-size-limit")
+    );
     assert_eq!(s.current().unwrap(), Some(initial));
 }
 
@@ -384,4 +388,28 @@ fn library_fts_is_generation_bound_and_supports_prefixes() {
     assert_eq!(store.library_files(&c, "final").unwrap().len(), 1);
     assert_eq!(store.library_count(&c).unwrap(), 5);
     assert_eq!(store.library_files(&c, "").unwrap()[0].path, "index.md");
+}
+
+#[test]
+fn incomplete_first_capture_refresh_protection_and_recovery() {
+    let fixture = Fixture::new("0.3");
+    let store = fixture.store();
+    let root = fixture.0.join("bundle");
+    let refresh = || store.refresh(DATE, || Ok(())).map(|v| v.manifest.capture);
+    fs::write(root.join("huge.md"), vec![b'x'; 524289]).unwrap();
+    fs::write(root.join("bad.md"), [255]).unwrap();
+    let first = refresh().unwrap();
+    assert_eq!(first.omitted_count, 2);
+    assert_eq!(first.omissions()[0].reason, "invalid-markdown-encoding");
+    assert_eq!(first.omissions()[1].reason, "markdown-size-limit");
+    fs::remove_file(root.join("huge.md")).unwrap();
+    assert_eq!(refresh().unwrap().omitted_count, 1);
+    fs::write(root.join("bad.md"), "# Repaired").unwrap();
+    assert_eq!(refresh().unwrap().omitted_count, 0);
+    let good = store.current().unwrap().unwrap().generation;
+    fs::write(root.join("bad.md"), [255]).unwrap();
+    assert!(refresh().unwrap_err().contains("bad.md"));
+    assert_eq!(store.current().unwrap().unwrap().generation, good);
+    fs::write(root.join("bad.md"), "# Fixed again").unwrap();
+    assert_eq!(refresh().unwrap().omitted_count, 0);
 }

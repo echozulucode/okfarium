@@ -378,6 +378,7 @@ mod reference_tests {
 #[derive(Clone, Default, serde::Serialize)]
 struct RestoreReport {
     unavailable: Vec<PathBuf>,
+    reasons: std::collections::BTreeMap<PathBuf, String>,
     warning: Option<String>,
 }
 
@@ -415,6 +416,27 @@ fn saved_bundle_paths(profile: State<'_, BundleProfile>) -> Result<Vec<PathBuf>,
     profile.registry()?.roots()
 }
 
+fn restore_reason(root: &std::path::Path, error: &str) -> String {
+    if matches!(root.try_exists(), Ok(false)) {
+        "Folder unavailable".into()
+    } else {
+        format!("Bundle refused. {error}")
+    }
+}
+
+#[test]
+fn missing_and_refused_have_distinct_reasons() {
+    let dir = std::env::temp_dir();
+    assert_eq!(
+        restore_reason(&dir, "No eligible pages."),
+        "Bundle refused. No eligible pages."
+    );
+    assert_eq!(
+        restore_reason(&dir.join(format!("absent-{}", std::process::id())), "error"),
+        "Folder unavailable"
+    );
+}
+
 #[tauri::command]
 async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -450,8 +472,14 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
                                 serde_json::json!({"path":root,"repo":info}),
                             );
                         }
-                        Err(_) => {
-                            let _ = app.emit_to("main", "bundle-unavailable", &root);
+                        Err(error) => {
+                            let reason = restore_reason(&root, &error);
+                            report.reasons.insert(root.clone(), reason.clone());
+                            let _ = app.emit_to(
+                                "main",
+                                "bundle-unavailable",
+                                serde_json::json!({"path":root,"reason":reason}),
+                            );
                             report.unavailable.push(root);
                         }
                     }

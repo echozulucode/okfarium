@@ -16,13 +16,13 @@ This page collects today's limits and the work that is on record for them. It ha
 |---|---|---|---|
 | Installers are not signed | Signing is a separate release step | [Active plan](plan.md) | Open |
 | Updates are installed by hand | None in version 0.1.8 | None | Not planned at this commit |
-| One unreadable file keeps a bundle from opening | Open the rest, with a notice | OKF-I010 | Wanted by the owner, not scheduled |
+| Unreadable pages | Open the rest with an omission notice and protect complete indexes | OKF-I010, OKF-I015 | Implemented |
 | Edits appear only after a refresh | Incremental refresh | [Quality roadmap](cli-mcp-quality-roadmap.md), OKF-3.2 | Recorded |
 | The review lists 100 findings on the command line | Stable, limited output | Quality roadmap, OKF-1.2, and OKF-I011 | Open |
 
 ## Bad files and upkeep
 
-The goal is to be as flexible as possible: a bundle with problems should still be useful, and the problems should be easy to repair. The steps below are the owner's wishes of 23 December 2026. No design exists yet.
+The goal is to be as flexible as possible: a bundle with problems should still be useful, and the problems should be easy to repair. The steps below are the owner's wishes of 23 December 2026. Release 1 keeps all bundle files read-only.
 
 | Step | What it gives | Depends on |
 |---|---|---|

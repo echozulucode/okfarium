@@ -265,7 +265,7 @@ impl Host {
             if name == "index_refresh" {
                 let v = store.refresh(&today())?;
                 return Ok(CallToolResult::structured(
-                    json!({"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
+                    json!({"capture":store.receipt(Some(&v.snapshot.generation))?.summary(),"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
                 ));
             }
             let id = match pinned {

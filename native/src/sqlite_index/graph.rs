@@ -45,6 +45,8 @@ pub struct Manifest {
     pub invalid_local_references: u32,
     pub resolved_to_unprojected: u32,
     pub complete: bool,
+    #[serde(default)]
+    pub capture: crate::CaptureReceipt,
 }
 
 #[derive(Debug, Serialize)]
@@ -258,13 +260,14 @@ impl GraphStore {
         check()?;
         self.0.check_root()?;
         let start = Instant::now();
-        let inventory_before = inventory(&self.0.root, &mut check)?;
+        let (inventory_before, excluded) = inventory(&self.0.root, &mut check)?;
+        let mut omissions = excluded.clone();
         let mut timings = BuildTimings {
             inventory: since(start),
             ..Default::default()
         };
         let start = Instant::now();
-        let paths = inventory_before.iter().map(|f| &f.path).collect::<Vec<_>>();
+        let mut paths = inventory_before.iter().map(|f| &f.path).collect::<Vec<_>>();
         let mut conn = self.0.connection(true)?;
         let initialized = current_schema(&conn)?;
         // One writer; readers use short transactions and never pin a WAL snapshot between pages.
@@ -304,6 +307,7 @@ impl GraphStore {
             stage_sources(
                 &self.0.root,
                 &paths,
+                &mut omissions,
                 &mut check,
                 |i, rel, content, source_hash| {
                     bytes += content.len();
@@ -326,10 +330,22 @@ impl GraphStore {
         }
         timings.stage = since(start);
         let start = Instant::now();
-        if inventory(&self.0.root, &mut check)? != inventory_before {
+        if inventory(&self.0.root, &mut check)? != (inventory_before.clone(), excluded) {
             return Err(
                 "Graph source changed during capture; retry when edits have settled.".into(),
             );
+        }
+        let capture = crate::CaptureReceipt::from_omissions(omissions);
+        if capture.omitted_count > 0 {
+            if latest(&tx)?.is_some_and(|m| m.complete) {
+                return Err(capture.refused());
+            }
+            let skipped = capture
+                .omissions()
+                .iter()
+                .map(|o| o.path.as_str())
+                .collect::<HashSet<_>>();
+            paths.retain(|p| !skipped.contains(p.as_str()));
         }
         digest.update(b"]");
         let content_digest = digest
@@ -338,13 +354,19 @@ impl GraphStore {
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         // Bind identity as well as content: a cursor from another bundle cannot address this cache.
-        let key = hash(
+        let mut key = hash(
             format!(
                 "{POLICY}\0{}\0{as_of}\0{content_digest}",
                 self.0.db.file_name().unwrap_or_default().to_string_lossy()
             )
             .as_bytes(),
         );
+        if capture.omitted_count > 0 {
+            key = hash(
+                &serde_json::to_vec(&(key, &capture))
+                    .map_err(|_| "Could not encode graph omissions.")?,
+            )
+        }
         timings.verify = since(start);
         if let Some(manifest) = latest(&tx)?.filter(|m| m.generation == key) {
             return Ok(Build {
@@ -500,7 +522,8 @@ impl GraphStore {
             )?,
             invalid_local_references: invalid,
             resolved_to_unprojected: not_projected as u32,
-            complete: true,
+            complete: capture.omitted_count == 0,
+            capture,
         };
         // On content reversion, reuse the deterministic key. IDs are generation-local
         // but use stable ordering and restart from one per generation (see DDL).
@@ -901,7 +924,7 @@ fn latest(conn: &Connection) -> Result<Option<Manifest>> {
     .transpose()
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct SourceEntry {
     path: String,
     len: u64,
@@ -915,6 +938,7 @@ struct SourceEntry {
 fn stage_sources(
     root: &Path,
     paths: &[&String],
+    omissions: &mut Vec<crate::CaptureOmission>,
     check: &mut impl FnMut() -> Result<()>,
     mut stage: impl FnMut(usize, &str, String, String) -> Result<()>,
 ) -> Result<()> {
@@ -927,19 +951,28 @@ fn stage_sources(
             scope.spawn(move || {
                 for rel in paths.iter().skip(worker).step_by(workers) {
                     let captured = read_source(root, rel);
-                    let failed = captured.is_err();
-                    if send.send(captured).is_err() || failed {
+                    if send.send(captured).is_err() {
                         break;
                     }
                 }
             });
         }
+        let mut staged = 0;
         for (i, rel) in paths.iter().enumerate() {
             check()?;
-            let (content, hash) = receivers[i % workers]
+            match receivers[i % workers]
                 .recv()
-                .map_err(|_| "Graph source reader stopped unexpectedly.")??;
-            stage(i, rel, content, hash)?;
+                .map_err(|_| "Graph source reader stopped unexpectedly.")?
+            {
+                Ok((content, hash)) => {
+                    stage(staged, rel, content, hash)?;
+                    staged += 1
+                }
+                Err(reason) => omissions.push(crate::CaptureOmission {
+                    path: rel.to_string(),
+                    reason,
+                }),
+            }
         }
         Ok(())
     })
@@ -948,15 +981,24 @@ fn stage_sources(
 fn read_source(root: &Path, rel: &str) -> Result<(String, String)> {
     let path = root.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
     if path.canonicalize().ok().as_ref() != Some(&path) {
-        return Err(format!("Markdown path changed during capture: {rel}"));
+        return Err("path-changed-or-unavailable".into());
     }
-    let content = read_bounded(&path, FILE_BYTES)
-        .map_err(|e| format!("Incomplete graph capture at {rel}: {e}"))?;
+    let content = read_bounded(&path, FILE_BYTES).map_err(|e| {
+        if e == "File is not UTF-8" {
+            "invalid-markdown-encoding"
+        } else {
+            "unreadable-markdown"
+        }
+    })?;
     let digest = hash(content.as_bytes());
     Ok((content, digest))
 }
 
-fn inventory(root: &Path, check: &mut impl FnMut() -> Result<()>) -> Result<Vec<SourceEntry>> {
+fn inventory(
+    root: &Path,
+    check: &mut impl FnMut() -> Result<()>,
+) -> Result<(Vec<SourceEntry>, Vec<crate::CaptureOmission>)> {
+    let mut excluded = vec![];
     let mut files = Vec::new();
     let mut folded = HashSet::new();
     let mut dirs = vec![root.to_path_buf()];
@@ -985,10 +1027,11 @@ fn inventory(root: &Path, check: &mut impl FnMut() -> Result<()>) -> Result<Vec<
             let meta =
                 fs::symlink_metadata(&path).map_err(|_| "Graph source changed during scan.")?;
             if indirect(&meta) {
-                return Err(format!(
-                    "Incomplete graph capture: indirect entry at {}",
-                    crate::clip(&rel, 512)
-                ));
+                excluded.push(crate::CaptureOmission {
+                    path: rel,
+                    reason: "indirect-entry".into(),
+                });
+                continue;
             }
             if meta.is_dir() {
                 dirs.push(path);
@@ -1001,10 +1044,16 @@ fn inventory(root: &Path, check: &mut impl FnMut() -> Result<()>) -> Result<Vec<
                 continue;
             }
             if !meta.is_file() || meta.len() > FILE_BYTES as u64 {
-                return Err(format!(
-                    "Incomplete graph capture: not regular Markdown or exceeds 512 KiB at {}",
-                    crate::clip(&rel, 512)
-                ));
+                excluded.push(crate::CaptureOmission {
+                    path: rel,
+                    reason: if meta.is_file() {
+                        "markdown-size-limit"
+                    } else {
+                        "not-regular-markdown"
+                    }
+                    .into(),
+                });
+                continue;
             }
             if !safe_path(&rel) || !folded.insert(rel.to_lowercase()) {
                 return Err(format!(
@@ -1024,11 +1073,12 @@ fn inventory(root: &Path, check: &mut impl FnMut() -> Result<()>) -> Result<Vec<
             });
         }
     }
-    if files.is_empty() {
+    if files.is_empty() && excluded.is_empty() {
         return Err("No eligible Markdown for the graph.".into());
     }
     files.sort_unstable_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
-    Ok(files)
+    excluded.sort();
+    Ok((files, excluded))
 }
 
 const DDL: &str = "

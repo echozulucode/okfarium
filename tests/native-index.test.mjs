@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {cp,mkdtemp,readdir,rm,writeFile,appendFile,access,mkdir} from 'node:fs/promises';
+import {cp,mkdtemp,readdir,rm,writeFile,appendFile,access,mkdir,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import test from 'node:test';
@@ -108,6 +108,20 @@ test('indexed stdio starts without building and shares a refresh with CLI across
       }
     }
 
+    const partial=join(root,'partial');
+    await cp(demo,partial,{recursive:true});
+    await symlink(source,join(partial,'outside'),'junction');
+    await writeFile(join(partial,'bad.md'),Buffer.from([255]));
+    await writeFile(join(partial,'huge.md'),Buffer.alloc(524289));
+    const first=cli(['search',partial,'Cold Start']);
+    assert.equal(first.results[0].path,path);
+    assert.deepEqual(first.capture.omissions.map(o=>o.reason),['invalid-markdown-encoding','markdown-size-limit','indirect-entry']);
+    const partialClient=await launch(partial);
+    assert.deepEqual((await call(partialClient,'read_page',{bundle,path})).capture,first.capture);
+    const review=run(['validate',partial,'--indexed']);
+    assert.equal(review.status,1);
+    assert.equal(JSON.parse(review.stdout).reviewStatus,'incomplete_capture');
+    assert.match(failed.content[0].text,/bad.md/);
     const inside=join(source,'do not create this');
     assert.equal(run(['search',source,'Cold Start'],{OKFARIUM_INDEX_HOME:inside}).status,2);
     await assert.rejects(access(inside),{code:'ENOENT'});

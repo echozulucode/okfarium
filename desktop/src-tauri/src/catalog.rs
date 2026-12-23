@@ -13,6 +13,7 @@ pub struct RepoInfo {
     root: String,
     count: usize,
     skipped: usize,
+    omissions: Vec<okfarium_core::CaptureOmission>,
     notice: Option<String>,
     generation: Option<String>,
 }
@@ -156,12 +157,13 @@ fn load(input: &Path, refresh: bool) -> Result<Repo, String> {
     let root = input
         .canonicalize()
         .map_err(|_| "Bundle folder is unavailable.")?;
-    if !refresh
-        && let Ok(store) = crate::large_graph::store(&root, false)
+    if let Ok(store) = crate::large_graph::store(&root, false)
         && let Ok(Some(graph)) = store.current()
-        && (graph.markdown_files > 4000 || graph.markdown_bytes > 16 * 1024 * 1024)
+        && (graph.markdown_files > 4000
+            || graph.markdown_bytes > 16 * 1024 * 1024
+            || !graph.complete)
     {
-        return load_large(root, false);
+        return load_large(root, refresh);
     }
     match load_legacy(root.clone(), refresh) {
         Err(error)
@@ -199,7 +201,7 @@ fn load_large(root: PathBuf, refresh: bool) -> Result<Repo, String> {
         name,
         docs: Vec::new(),
         count,
-        capture: None,
+        capture: Some(manifest.capture.clone()),
         large: Some(manifest),
         #[cfg(any(windows, target_os = "linux"))]
         cached: None,
@@ -233,7 +235,7 @@ fn load_legacy(root: PathBuf, refresh: bool) -> Result<Repo, String> {
             name,
             docs: Vec::new(),
             count: snapshot.file_count as usize,
-            capture: None,
+            capture: Some(store.receipt(Some(&snapshot.generation))?),
             large: None,
             cached: Some((store, snapshot.generation)),
         });
@@ -323,6 +325,11 @@ impl Repo {
             name: self.name.clone(),
             root: self.root.to_string_lossy().into_owned(),
             count: self.count,
+            omissions: self
+                .capture
+                .as_ref()
+                .map(|r| r.omissions().to_vec())
+                .unwrap_or_default(),
             skipped: self.capture.as_ref().map_or(0, |r| r.omitted_count),
             generation: self.generation(),
         }

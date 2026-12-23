@@ -9,7 +9,7 @@ import net from 'node:net';
 const home=await mkdtemp(join(tmpdir(),'okfarium native QA '));
 const candidate=process.env.OKFARIUM_EXTRACTED_RELEASE;
 const help=process.env.OKFARIUM_INSTALLED_HELP;
-const appDir=join(home,'staged app'),demo=join(home,'fictional bundle');
+const appDir=join(home,'staged app'),project=join(home,'fictional project'),demo=join(project,'knowledge');
 await cp(resolve(candidate??'.','examples/bench-notes'),demo,{recursive:true});
 if(!candidate){
  const path=join(demo,'concepts/cold-start.md');
@@ -36,7 +36,14 @@ const indexedCli=JSON.parse(execFileSync(join(appDir,consoleBinary),['search',de
 const g=JSON.parse(execFileSync(join(appDir,consoleBinary),['graph',demo],{cwd:home,encoding:'utf8',env}));
 const nav=join(home,'Navigation Notes');await mkdir(nav);await writeFile(join(nav,'index.md'),'# Navigation Notes\n\nAnimation is covered in another workshop.\n');
 const motion=join(home,'motion');await mkdir(motion);await writeFile(join(motion,'index.md'),'# Animation\n\nCreate a motion clip.\n');
-const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',demo,'--open-bundle',nav,'--open-bundle',motion],{cwd:home,env,stdio:'ignore',windowsHide:true});
+if(!candidate){
+ await writeFile(join(nav,'unreadable.md'),Buffer.from([255]));
+ const refused=join(home,'empty');
+ await mkdir(refused);
+ await mkdir(env.OKFARIUM_CONFIG_HOME);
+ await writeFile(join(env.OKFARIUM_CONFIG_HOME,'bundles.json'),JSON.stringify({version:1,roots:[refused,join(home,'absent')]}));
+}
+const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',candidate?demo:project,'--open-bundle',nav,'--open-bundle',motion],{cwd:home,env,stdio:'ignore',windowsHide:true});
 let browser;
 try{
  for(let i=0;i<48;i++){
@@ -50,6 +57,13 @@ try{
  p.on('pageerror',e=>errors.push(String(e)));
  p.on('request',r=>{if(/^https?:/.test(r.url())&&!/^http:\/\/(?:tauri\.localhost|ipc\.localhost)\//.test(r.url()))outbound.push(r.url())});
  await p.locator('.wordmark').waitFor();
+ if(!candidate){
+  await p.getByText('Opened bundle in knowledge.',{exact:true}).waitFor();
+  await p.getByText('Folder unavailable',{exact:true}).waitFor();
+  await p.getByText(/Bundle refused.*no eligible Markdown/i).waitFor();
+  await p.getByText(/Incomplete capture · 1 omitted/).click();
+  await p.getByText('unreadable.md · invalid-markdown-encoding',{exact:true}).waitFor();
+ }
  assert.equal(await p.title(),'OKF-arium');
  assert.equal(await p.locator('.wordmark').getAttribute('aria-label'),'OKF-arium');
  assert.equal(await p.locator('.wordmark').textContent(),'OKF·arium');

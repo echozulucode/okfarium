@@ -81,8 +81,8 @@ issues:
     observed: 'With the shared index on, search, get and Add bundle refuse a bundle when one Markdown file is over the size limit, is not UTF-8 or is a link. The message speaks of a previous index even when none exists. Reproduced with the installed 0.1.6; the 0.1.8 source has the same check (native/src/sqlite_index.rs:364-368).'
     expected: 'The first opening shows the readable pages and names what was left out. A refresh still protects a complete index.'
     trace_link: ../features/local_bundle_library.feature
-    status: open
-    next_action: 'Design an incomplete first capture that opens with its receipt. Then give a complete list of issues that a language model can work through, and decide whether OKFarium may repair a file itself.'
+    status: resolved
+    next_action: Keep first capture, failed refresh and recovery tests in both stores.
     history:
       - 2026-12-23: Found while the documentation was checked against commit e29f39d.
       - 2026-12-23: The owner wants the bundle to open with a notice, and prefers validation with a repair where possible, or at least a list of issues for a language model.
@@ -127,8 +127,8 @@ issues:
     observed: 'At startup, any error from opening a saved bundle produces the same mark (desktop/src-tauri/src/main.rs:361-379). A folder with one oversized page looks like a missing folder.'
     expected: 'Desktop separates a missing folder from a bundle that was refused, and shows the reason.'
     trace_link: ../features/local_bundle_library.feature
-    status: open
-    next_action: 'Send the error text with the bundle-unavailable event.'
+    status: resolved
+    next_action: Retain distinct restore reasons in Desktop.
     history:
       - 2026-12-23: Found while the documentation was checked against commit e29f39d.
   - id: OKF-I016

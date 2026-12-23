@@ -154,7 +154,7 @@ impl Store {
                 |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)),
             ).optional()?;
             Ok(result.map(|(title, content)| json!({
-                "snapshot":snapshot, "capture":receipt, "path":path, "title":title, "content":content
+                "snapshot":snapshot, "capture":receipt.summary(), "path":path, "title":title, "content":content
             })))
         })?.ok_or("Page not found in captured bundle; use the exact path from search.".into())
     }
@@ -205,7 +205,7 @@ impl Store {
                 Ok(json!({"path":path,"title":title,"line":hit.map(|(i,_)|i+1),
                     "snippet":hit.map(|(_,s)| crate::clip(s.trim(),240)).unwrap_or_default()}))
             })?.collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok(json!({"snapshot":snapshot,"capture":receipt,"total":total,"results":rows}))
+            Ok(json!({"snapshot":snapshot,"capture":receipt.summary(),"total":total,"results":rows}))
         })
     }
 
@@ -333,10 +333,14 @@ impl Store {
         Ok(result)
     }
 
+    pub fn receipt(&self, generation: Option<&str>) -> Result<crate::CaptureReceipt> {
+        self.query(generation, |_, _, _, receipt| Ok(receipt))
+    }
+
     fn query<T>(
         &self,
         generation: Option<&str>,
-        f: impl FnOnce(&Connection, i64, Snapshot, Value) -> rusqlite::Result<T>,
+        f: impl FnOnce(&Connection, i64, Snapshot, crate::CaptureReceipt) -> rusqlite::Result<T>,
     ) -> Result<T> {
         self.check_root()?;
         let Some(mut conn) = self.reader()? else {
@@ -359,7 +363,7 @@ impl Store {
             .optional()
             .map_err(db_error)?
             .ok_or(NOT_FOUND)?;
-        let receipt = serde_json::from_str(&row.2).map_err(json_error)?;
+        let receipt: crate::CaptureReceipt = serde_json::from_str(&row.2).map_err(json_error)?;
         f(&tx, row.0, row.1, receipt).map_err(db_error)
     }
 
@@ -371,10 +375,16 @@ impl Store {
         before_commit: impl FnOnce(&Connection) -> Result<()>,
     ) -> Result<EnsureResult> {
         self.check_root()?;
-        let receipt = input.capture_receipt();
-        if receipt["status"] != "complete" {
-            return Err("Incomplete Markdown capture; previous index was not replaced.".into());
+        let capture = input.capture.as_ref().ok_or("Expected a local capture.")?;
+        if capture.omitted_count > 0
+            && self.current()?.is_some()
+            && self.receipt(None)?.omitted_count == 0
+        {
+            return Err(capture.refused());
         }
+        let mut receipt = input.capture_receipt();
+        receipt["omissions"] = json!(capture.omissions());
+        receipt["omissionsTruncated"] = json!(false);
         let digest = input.digest();
         let generation = hash(
             &serde_json::to_vec(&(PIPELINE, &input.as_of, &digest, &receipt))

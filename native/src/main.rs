@@ -156,7 +156,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
             return Ok((
                 0,
                 json(
-                    &serde_json::json!({"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
+                    &serde_json::json!({"capture":store.receipt(Some(&v.snapshot.generation))?.summary(),"snapshot":v.snapshot,"rebuilt":v.built,"freshness":"source-checked"}),
                 )?,
             ));
         }
@@ -174,6 +174,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
             "get" => {
                 let mut v = store.read(g, pos[1])?;
                 if raw {
+                    warn_raw(&v);
                     return Ok((0, v["content"].as_str().unwrap_or("").into()));
                 }
                 v["freshness"] = serde_json::json!("not-verified");
@@ -214,6 +215,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         return Ok((
             0,
             if raw {
+                warn_raw(&page);
                 page["content"].as_str().unwrap_or("").into()
             } else {
                 json(&page)?
@@ -232,6 +234,11 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         _ => return Err("Unknown format. See --help.".into()),
     };
     Ok((status, output))
+}
+fn warn_raw(page: &serde_json::Value) {
+    if page["capture"]["status"] == "incomplete" {
+        eprintln!("Incomplete capture: {}", page["capture"])
+    }
 }
 #[tokio::main]
 async fn main() -> std::process::ExitCode {

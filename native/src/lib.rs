@@ -42,15 +42,45 @@ pub struct Input {
     #[serde(skip)]
     pub capture: Option<CaptureReceipt>,
 }
-#[derive(Clone, Debug)]
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct CaptureReceipt {
     pub omitted_count: usize,
     omissions: Vec<CaptureOmission>,
 }
-#[derive(Clone, Debug, Serialize)]
-struct CaptureOmission {
-    path: String,
-    reason: &'static str,
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CaptureOmission {
+    pub path: String,
+    pub reason: String,
+}
+impl CaptureReceipt {
+    fn from_omissions(mut omissions: Vec<CaptureOmission>) -> Self {
+        omissions.sort();
+        Self {
+            omitted_count: omissions.len(),
+            omissions,
+        }
+    }
+    pub fn summary(&self) -> Value {
+        json!({"scope":"local-markdown","status":if self.omitted_count==0 {"complete"}else{"incomplete"},
+        "omittedCount":self.omitted_count,"omissions":&self.omissions[..self.omissions.len().min(100)],"omissionsTruncated":self.omitted_count>100})
+    }
+    pub fn omissions(&self) -> &[CaptureOmission] {
+        &self.omissions
+    }
+    fn refused(&self) -> String {
+        let details = self
+            .omissions
+            .iter()
+            .take(100)
+            .map(|o| format!("{} ({})", o.path, o.reason))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "Incomplete Markdown capture. Previous complete index kept. {} omitted (showing up to 100): {details}",
+            self.omitted_count
+        )
+    }
 }
 
 impl Input {
@@ -144,18 +174,15 @@ impl Input {
         if files.is_empty() && omitted.is_empty() {
             return Err("Selected bundle has no eligible Markdown files.".into());
         }
-        omitted.sort_unstable();
-        let capture = CaptureReceipt {
-            omitted_count: omitted.len(),
-            omissions: omitted
+        let capture = CaptureReceipt::from_omissions(
+            omitted
                 .into_iter()
-                .take(100)
                 .map(|(path, reason)| CaptureOmission {
-                    path: clip(&path, 512),
-                    reason,
+                    path,
+                    reason: reason.to_owned(),
                 })
                 .collect(),
-        };
+        );
         Self {
             files,
             as_of,
@@ -169,10 +196,7 @@ impl Input {
     }
     pub fn capture_receipt(&self) -> Value {
         match &self.capture {
-            Some(r) => {
-                json!({"scope":"local-markdown","status":if r.omitted_count == 0 {"complete"} else {"incomplete"},
-                "omittedCount":r.omitted_count,"omissions":r.omissions,"omissionsTruncated":r.omitted_count > r.omissions.len()})
-            }
+            Some(r) => r.summary(),
             None => json!({"scope":"supplied-files","status":"not-assessed"}),
         }
     }
