@@ -26,7 +26,7 @@ async function launch(exe){
  const socket=net.createServer().listen(0,'127.0.0.1');await once(socket,'listening');
  const port=socket.address().port;await new Promise(r=>socket.close(r));
  app=spawn(exe,[],{cwd:home,windowsHide:true,stdio:'ignore',env:{
-  ...process.env,OKFARIUM_CONFIG_HOME:profile,OKFARIUM_INDEX_HOME:join(home,'cache'),
+  ...process.env,OKFARIUM_UPDATE_DISABLED:"1",OKFARIUM_CONFIG_HOME:profile,OKFARIUM_INDEX_HOME:join(home,'cache'),
   OKFARIUM_NO_INDEX:'0',WEBVIEW2_USER_DATA_FOLDER:join(home,'webview'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking'
  }});

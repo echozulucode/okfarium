@@ -33,7 +33,7 @@ try{
  const socket=await net.createServer().listen(0,'127.0.0.1');
  await new Promise(r=>socket.listening?r():socket.once('listening',r));
  const port=socket.address().port;await new Promise((r,reject)=>socket.close(e=>e?reject(e):r()));
- const env={...process.env,OKFARIUM_CONFIG_HOME:join(root,'isolated settings'),OKFARIUM_INDEX_HOME:join(root,'isolated index'),
+ const env={...process.env,OKFARIUM_UPDATE_DISABLED:"1",OKFARIUM_CONFIG_HOME:join(root,'isolated settings'),OKFARIUM_INDEX_HOME:join(root,'isolated index'),
   OKFARIUM_NO_INDEX:'0',WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking'};
  for(const name of Object.keys(env))if(name.toLowerCase()==='path')delete env[name];

@@ -45,7 +45,7 @@ async function launch(binary, args = []) {
   await new Promise((accept, reject) => listener.close(error => error ? reject(error) : accept()));
   app = spawn(binary, args, {
     cwd: home, windowsHide: true, stdio: 'ignore',
-    env: { ...process.env, OKFARIUM_CONFIG_HOME: profile, OKFARIUM_NO_INDEX: '1',
+    env: { ...process.env, OKFARIUM_UPDATE_DISABLED:"1",OKFARIUM_CONFIG_HOME: profile, OKFARIUM_NO_INDEX: '1',
       WEBVIEW2_USER_DATA_FOLDER: join(home, 'webview'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking' }
   });

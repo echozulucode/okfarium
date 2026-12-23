@@ -1,0 +1,29 @@
+@startuml runtime-assistant-question
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Sequence>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: a question from an assistant
+
+Person(person, "Bundle reader", "Browses, searches and checks local knowledge bundles.")
+System_Ext(agent, "AI client", "Asks questions through the MCP server and reads cited pages.")
+Component(mcpfront, "MCP adapter", "mcp.rs", "Checks the arguments and shapes the seven tool answers.")
+Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+Component(capture, "Capture", "lib.rs", "Reads a folder safely into one snapshot, with a receipt of what was left out.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+
+Rel(person, agent, "asks a question")
+Rel(agent, mcpfront, "search with bundle and words")
+Rel(mcpfront, mcpfront, "checks the arguments")
+Rel(mcpfront, store, "opens the index")
+Rel(store, capture, "first use only: reads the folder")
+Rel(store, cache, "first use only: publishes a generation")
+Rel(store, cache, "looks for word beginnings")
+Rel(mcpfront, agent, "paths, lines, generation, not-verified")
+Rel(agent, mcpfront, "read_page with path and generation")
+Rel(mcpfront, store, "reads the page of that generation")
+Rel(mcpfront, agent, "the exact text")
+Rel(agent, person, "an answer with page and line")
+
+@enduml

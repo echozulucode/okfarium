@@ -1,0 +1,33 @@
+@startuml components-desktop
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Component>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: desktop program components
+
+LAYOUT_TOP_DOWN()
+
+Container(ui, "Desktop page", "HTML, plain JavaScript", "Shows the library, the reader and the graphs.")
+Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+Component(graphidx, "Exact graph index", "sqlite_index/graph.rs", "Stores every page, link and occurrence of a large bundle.")
+ContainerDb(library, "Saved library", "JSON file", "Holds the list of folders that the desktop app reopens.")
+Container_Boundary(desktop, "okfarium-desktop") {
+  Component(cmds, "Command handlers", "main.rs", "Runs each request on a worker thread.")
+  Component(catalog, "Catalog", "catalog.rs", "Holds the open bundles and chooses the search and graph path for each.")
+  Component(layouts, "Tiled layouts", "large_graph.rs", "Places every page of a large graph and serves tiles.")
+  Component(registry, "Library registry", "registry.rs", "Reads and changes the saved list under a file lock.")
+  Component(setupc, "Setup information", "setup.rs", "Shows versions, the cache folder and the included documents.")
+}
+
+Rel(ui, cmds, "calls 20 commands", "Tauri IPC")
+Rel(cmds, catalog, "opens, searches and reads")
+Rel(cmds, registry, "saves the list first")
+Rel(cmds, layouts, "builds and queries tiles")
+Rel(cmds, setupc, "asks for paths and documents")
+Rel(catalog, store, "opens or searches the index")
+Rel(layouts, graphidx, "reads topology and evidence")
+Rel(registry, library, "reads and writes", "JSON, file lock")
+
+SHOW_LEGEND()
+@enduml

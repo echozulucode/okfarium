@@ -37,3 +37,28 @@ Feature: Review bundle quality
     When the maintainer reviews the snapshot
     Then the review reports the contract findings without running the computation
 
+
+  Scenario: Count every finding when only a part is listed
+    Given a bundle has more findings than one report lists
+    When the maintainer validates the bundle
+    Then the report gives the total for all findings
+    And it says that more findings follow
+
+  Scenario: Review a bundle for a chosen date
+    Given a page is due for review on a later date
+    When the maintainer validates the bundle for that date
+    Then the page is reported as stale
+    And the finding does not fail structural validation
+
+  @planned @OKF-I010
+  Scenario: Hand the issues of a bundle to a maintenance assistant
+    Given a bundle has findings and pages that could not be included
+    When the maintainer asks for a list of issues to repair
+    Then the list names every affected page with its reason and suggested repair
+    And the bundle files are unchanged
+
+  @planned @OKF-I011
+  Scenario: Read all findings from the command line
+    Given a bundle has more findings than one report lists
+    When the maintainer asks the command line for the next findings
+    Then the remaining findings are listed for the same snapshot

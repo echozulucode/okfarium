@@ -76,3 +76,67 @@ issues:
       - 2026-12-05: Baseline confirmed near-linear idle memory growth and one near-limit attach timeout; WAL and FTS5 passed separately.
       - 2026-12-05: One capture across eight Windows processes verified at the storage boundary; the shipped runtime is unchanged.
       - 2026-12-05: Indexed MCP no longer captures at discovery; eight stdio clients shared the CLI generation. Release scale qualification remains open.
+  - id: OKF-I010
+    title: One unreadable file keeps a whole bundle from opening
+    observed: 'With the shared index on, search, get and Add bundle refuse a bundle when one Markdown file is over the size limit, is not UTF-8 or is a link. The message speaks of a previous index even when none exists. Reproduced with the installed 0.1.6; the 0.1.8 source has the same check (native/src/sqlite_index.rs:364-368).'
+    expected: 'The first opening shows the readable pages and names what was left out. A refresh still protects a complete index.'
+    trace_link: ../features/local_bundle_library.feature
+    status: open
+    next_action: 'Design an incomplete first capture that opens with its receipt. Then give a complete list of issues that a language model can work through, and decide whether OKFarium may repair a file itself.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+      - 2026-12-23: The owner wants the bundle to open with a notice, and prefers validation with a repair where possible, or at least a list of issues for a language model.
+  - id: OKF-I011
+    title: Command-line review lists only the first 100 findings
+    observed: 'validate counts all findings but lists 100, for JSON and HTML. It refuses --limit and has no offset option. Reproduced with the installed 0.1.6 on a bundle with 390 findings; 0.1.8 has the same default (native/src/review.rs:1033-1042).'
+    expected: 'The operator can read every finding of a folder from the command line.'
+    trace_link: ../features/review_bundle_quality.feature
+    status: open
+    next_action: 'Add offset and limit options, or list all findings in the HTML report.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+  - id: OKF-I012
+    title: Very large bundles can be searched only in Desktop
+    observed: 'CLI and MCP search use the ordinary index, which stops at 4,000 files or 16 MiB. Desktop falls back to the exact graph index (desktop/src-tauri/src/catalog.rs:152-175).'
+    expected: 'CLI and MCP search the same bundles as Desktop, or name the alternative in the error.'
+    trace_link: ../features/find_bundle_pages.feature
+    status: open
+    next_action: 'Consider together with OKF-G3.2.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+  - id: OKF-I013
+    title: Documentation disagrees with the released state
+    observed: 'status.md and release-0.1.8.md call 0.1.8 an unpublished draft, but it was published on 2026-12-23. README describes the shared index as Windows only. ubuntu-opencode.md says Desktop stays on Windows. desktop-installers.md names 0.1.6 files. research.md names rusqlite 0.40.2 instead of 0.44.0. large-graph-desktop.md says large bundles have no full-text search. The window title and two documents spell the product OKF-arium. Lesson OKF-L011 exists twice. The planned feature Portable review still lists refresh, which index_refresh provides.'
+    expected: 'Current documents describe the published release, and dated evidence is marked as history.'
+    trace_link: release-0.1.8.md
+    status: open
+    next_action: 'Correct the documents and choose one spelling of the name.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+  - id: OKF-I014
+    title: list_bundles reads whole bundles when the index is off
+    observed: 'With OKFARIUM_NO_INDEX=1, list_bundles captures every configured bundle (native/src/mcp.rs:128-132). README says that the server connects without reading bundle contents.'
+    expected: 'Listing bundles stays cheap in both modes, or the README names the difference.'
+    trace_link: ../features/access_bundles_from_an_assistant.feature
+    status: open
+    next_action: 'Report the folder label without a capture.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+  - id: OKF-I015
+    title: Every failed restore is shown as Folder unavailable
+    observed: 'At startup, any error from opening a saved bundle produces the same mark (desktop/src-tauri/src/main.rs:361-379). A folder with one oversized page looks like a missing folder.'
+    expected: 'Desktop separates a missing folder from a bundle that was refused, and shows the reason.'
+    trace_link: ../features/local_bundle_library.feature
+    status: open
+    next_action: 'Send the error text with the bundle-unavailable event.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.
+  - id: OKF-I016
+    title: Reader accepts links that the review reports as broken
+    observed: 'The reader also tries a path with .md added (desktop/ui/reader.js:39-40). The review and the graph do not (native/src/review.rs:284-293), so such a link works in the reader, is reported as unresolved and is missing in the graph.'
+    expected: 'Reader, review and graph agree on what a reference means.'
+    trace_link: ../features/read_concept_articles.feature
+    status: open
+    next_action: 'Choose one rule and add a parity test.'
+    history:
+      - 2026-12-23: Found while the documentation was checked against commit e29f39d.

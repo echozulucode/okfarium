@@ -109,3 +109,17 @@ Feature: Local bundle library
     And other bundles contain the search term only in their article bodies
     When the reader searches across all bundles
     Then the exact matching title appears before the body-only results
+
+  @planned @OKF-I010
+  Scenario: Open a bundle that contains one unreadable page
+    Given a bundle has readable pages and one page that cannot be included
+    When the reader adds the bundle for the first time
+    Then the readable pages are available to browse
+    And Desktop names the page that was left out
+
+  @planned @OKF-I015
+  Scenario: Tell a missing folder from a bundle that could not be opened
+    Given a saved bundle folder exists but its content is refused
+    When the reader restarts Desktop
+    Then Desktop shows the reason
+    And it does not describe the folder as missing

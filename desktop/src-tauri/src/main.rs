@@ -5,6 +5,7 @@ mod large_graph;
 mod projector;
 mod registry;
 mod setup;
+mod updater;
 use catalog::{Catalog, Entry, RepoInfo};
 use registry::Registry;
 use std::{
@@ -482,7 +483,12 @@ fn main() {
             }
         }
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::UpdateState::default());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(catalog))
         .manage(Arc::new(SearchJobs::default()))
@@ -520,6 +526,9 @@ fn main() {
             large_graph::refresh_tiled_graph,
             read_tiled_article,
             tiled_reader_pages,
+            updater::update_availability,
+            updater::check_for_updates,
+            updater::install_update,
             setup::get_setup_info,
             setup::open_setup_document,
             list_bundles,

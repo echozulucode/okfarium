@@ -1,0 +1,38 @@
+@startuml deployment
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Deployment>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: deployment on Windows
+
+LAYOUT_LEFT_RIGHT()
+
+Deployment_Node(pc, "One computer", "Windows 10 or 11, one user account") {
+  Deployment_Node(prog, "%LOCALAPPDATA%\\OKFarium", "Program folder") {
+    Container(app, "okfarium-desktop.exe", "Tauri 2, WebView2", "Library, reader and graphs.")
+    Container(clix, "okfarium.exe", "Rust", "Command-line tool. With mcp it is the MCP server.")
+  }
+  Deployment_Node(data, "%LOCALAPPDATA%\\com.echozed.okfarium", "Local application data") {
+    ContainerDb(idx, "cache/okf-index/v1", "SQLite", "One search and one graph database for each bundle.")
+    ContainerDb(lib, "bundles.json", "JSON", "Folders to open again.")
+  }
+  Deployment_Node(own, "Folders you choose", "File system") {
+    ContainerDb(bun, "Knowledge bundles", "Markdown", "Never changed.")
+  }
+  Container(client, "AI client", "MCP client", "Starts the server as a child process.")
+}
+Deployment_Node(gh, "GitHub", "Hosted service") {
+  Container(rel, "okfarium releases", "Public repository", "Installers and SHA-256 files.")
+}
+
+Rel(app, idx, "builds and searches")
+Rel(app, lib, "remembers folders")
+Rel(app, bun, "reads")
+Rel(clix, idx, "builds and searches")
+Rel(clix, bun, "reads")
+Rel(client, clix, "starts and calls", "stdio")
+Rel_U(rel, app, "installs, downloaded by hand", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

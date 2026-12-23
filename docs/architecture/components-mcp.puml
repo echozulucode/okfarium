@@ -1,0 +1,29 @@
+@startuml components-mcp
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Component>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: MCP server components
+
+LAYOUT_TOP_DOWN()
+
+System_Ext(agent, "AI client", "Asks questions through the MCP server and reads cited pages.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+System_Ext(bundles, "Knowledge bundles", "The owner's OKF folders. OKFarium only reads them.")
+Container_Boundary(mcpsrv, "okfarium mcp") {
+  Component(mcpfront, "MCP adapter", "mcp.rs", "Checks the arguments and shapes the seven tool answers.")
+  Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+  Component(direct, "Direct search and read", "lib.rs", "Searches and reads a snapshot in memory.")
+  Component(review, "Review engine", "review.rs", "Checks the format and the profile, and builds the graph data.")
+}
+
+Rel(agent, mcpfront, "calls tools and reads graph resources", "JSON-RPC over stdio")
+Rel(mcpfront, store, "searches one generation")
+Rel(mcpfront, direct, "searches a snapshot in no-index mode")
+Rel(mcpfront, review, "makes the graph and the report")
+Rel(store, cache, "reads and publishes", "SQLite")
+Rel(direct, bundles, "reads a capture", "Files")
+
+SHOW_LEGEND()
+@enduml

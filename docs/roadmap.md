@@ -1,0 +1,72 @@
+---
+type: roadmap
+project: OKFarium
+status: draft
+version: 1
+updated: 2026-12-23
+---
+
+# OKFarium roadmap
+
+This page collects today's limits and the work that is on record for them. It has no dates, because the project has set none. "Recorded" means that a plan, an issue or a feature file names the work. "Not planned" means that nothing was found.
+
+## Limits people meet first
+
+| Limit today | Work on record | Where | State |
+|---|---|---|---|
+| Installers are not signed | Signing is a separate release step | [Active plan](plan.md) | Open |
+| Updates are installed by hand | None in version 0.1.8 | None | Not planned at this commit |
+| One unreadable file keeps a bundle from opening | Open the rest, with a notice | OKF-I010 | Wanted by the owner, not scheduled |
+| Edits appear only after a refresh | Incremental refresh | [Quality roadmap](cli-mcp-quality-roadmap.md), OKF-3.2 | Recorded |
+| The review lists 100 findings on the command line | Stable, limited output | Quality roadmap, OKF-1.2, and OKF-I011 | Open |
+
+## Bad files and upkeep
+
+The goal is to be as flexible as possible: a bundle with problems should still be useful, and the problems should be easy to repair. The steps below are the owner's wishes of 23 December 2026. No design exists yet.
+
+| Step | What it gives | Depends on |
+|---|---|---|
+| Open with a notice | The readable pages, and the names of the files that were left out | OKF-I010, OKF-I015 |
+| A complete list of issues | A list that a language model can work through from time to time | OKF-I011, because the command line lists 100 findings today |
+| Repair, if possible | Validate a bad file and fix it | A decision: OKFarium never writes to a bundle today |
+
+## Search and graphs
+
+| Limit today | Work on record | Where | State |
+|---|---|---|---|
+| Large bundles cannot be searched from the command line or an assistant | Share the exact graph index | [Graph plan](large-graph-10x-plan.md), OKF-G3.2, and OKF-I012 | Recorded |
+| An assistant gets a whole graph, not the neighbors of one page | `trace_links` | Quality roadmap, OKF-3.1 | Recorded |
+| No filters for type or tag | Filtered browsing | Quality roadmap, OKF-3.1 | Recorded |
+| Speed was measured on development builds only | Measurements of the installed packages | [Large graphs](large-graph-desktop.md) | Recorded |
+
+## AI client examples
+
+The [connection examples](../examples/mcp-configs/README.md) cover Claude Code, Claude Desktop, Antigravity and OpenCode 1 and 2. Two clients are missing.
+
+| Step | What it gives | State |
+|---|---|---|
+| Codex | An example configuration, a row in the guide and a smoke test | Wanted by the owner, not scheduled |
+| Devin | An example configuration, a row in the guide and a smoke test | Wanted by the owner, not scheduled |
+
+## Quality and migration
+
+| Goal | Work on record | Where | State |
+|---|---|---|---|
+| Compare two versions of a bundle | `diff` | Quality roadmap | Recorded |
+| Move a bundle from OKF 0.2 to 0.3 | Plan, stage and verify, never in place | Quality roadmap, OKF-2.1 to 2.3 | Recorded |
+| Results for build systems | SARIF output | Quality roadmap, OKF-1.2 | Recorded |
+
+## Release checks still open
+
+- Four receipts from clean Windows computers (OKF-I005)
+- One named AI client that opens a graph (OKF-I002). The candidates are Codex, Claude, Devin and OpenCode. Codex and Devin need their examples first
+- Large graphs confirmed in the installed packages (OKF-I006 and OKF-I008)
+
+## Not on the roadmap
+
+These are choices, not gaps:
+
+- Editing pages. Repairing a bad file is a separate wish, listed above
+- A hosted service, accounts or syncing
+- Links that nobody wrote, such as guesses from similar text
+- A judgment about whether content is true

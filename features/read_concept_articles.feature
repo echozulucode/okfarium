@@ -35,3 +35,9 @@ Feature: Read concept articles
     Given the reader opened a concept from Full Graph
     When the reader returns to browsing
     Then Full Graph is shown again
+
+  @planned @OKF-I016
+  Scenario: Agree on references that omit the file ending
+    Given a page links to another page without its file ending
+    When the reader follows the link in Desktop
+    Then Desktop and the bundle review agree on whether the reference works

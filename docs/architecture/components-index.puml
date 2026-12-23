@@ -1,0 +1,38 @@
+@startuml components-index
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Component>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: shared index components
+
+LAYOUT_TOP_DOWN()
+
+Component(review, "Review engine", "review.rs", "Checks the format and the profile, and builds the graph data.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+Container_Boundary(idx, "sqlite_index") {
+  Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+  Component(volume, "Volume check", "Windows and Linux calls", "Refuses network and unsuitable drives.")
+  Component(wlock, "Writer lock", "File lock", "Lets one process publish at a time.")
+  Component(publish, "Publisher", "SQLite transaction", "Writes a complete generation and switches to it in one step.")
+  Component(search, "Query builder", "FTS5", "Turns words into a prefix query and ranks the hits.")
+  Component(cards, "Library candidates", "SQL", "Finds pages and reads only the files that a card needs.")
+  Component(gbuild, "Graph builder", "Rust", "Reads all files with up to eight readers and stages the graph.")
+  Component(gread, "Graph reader", "SQL", "Returns bounded pages, edges and evidence from one generation.")
+}
+
+Rel(store, volume, "checks the folder first")
+Rel(store, wlock, "takes the lock to publish")
+Rel(store, publish, "publishes a capture")
+Rel(store, search, "searches a generation")
+Rel(store, cards, "finds pages for the desktop app")
+Rel(publish, review, "stores the review with the text")
+Rel(publish, cache, "writes in one transaction", "SQLite")
+Rel(search, cache, "reads one generation", "SQLite, read only")
+Rel(cards, cache, "reads the selected files", "SQLite, read only")
+Rel(gbuild, wlock, "takes the lock to publish")
+Rel(gbuild, cache, "stages and commits", "SQLite")
+Rel(gread, cache, "reads one generation", "SQLite, read only")
+
+SHOW_LEGEND()
+@enduml

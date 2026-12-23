@@ -1,0 +1,95 @@
+name: Build and qualify signed Windows release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Previous published tag
+        required: true
+        default: v0.1.8
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install build inputs (no signing secrets)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup toolchain install 1.100.1 --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default 1.100.1
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --prefix .tmp/okfarium-updater-tool --ignore-scripts --no-audit --no-fund --no-package-lock --save-exact @tauri-apps/cli@2.12.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Join-Path $env:RUNNER_TEMP 'typst.zip'
+          Invoke-WebRequest 'https://github.com/typst/typst/releases/download/v0.14.2/typst-x86_64-pc-windows-msvc.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '51353994ac83218c3497052e89b2c432c53b9d4439cdc1b361e2ea4798ebfc13') { throw 'Typst checksum mismatch' }
+          $typst = Join-Path $env:RUNNER_TEMP 'typst'
+          Expand-Archive -LiteralPath $zip -DestinationPath $typst
+          $exe = @(Get-ChildItem $typst -Filter typst.exe -File -Recurse)
+          if ($exe.Count -ne 1) { throw 'Expected one Typst executable' }
+          $exe[0].DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          (Resolve-Path .tmp/okfarium-updater-tool/node_modules/@tauri-apps/cli/tauri.js).Path | ForEach-Object { "OKFARIUM_TAURI_CLI=$_" } | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Test source and build both standard installers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/updater-key.mjs --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path native/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-installers.mjs --online-webview
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-installers.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Sign exact small installer and verify embedded key
+        env:
+          TAURI_OKFARIUM_KEY: ${{ secrets.TAURI_OKFARIUM_KEY }}
+          TAURI_OKFARIUM_PASS: ${{ secrets.TAURI_OKFARIUM_PASS }}
+        run: node scripts/sign-updater.mjs
+      - name: Verify baseline to candidate actual Setup, including active MCP refusal
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:BASELINE -notmatch '^v\d+\.\d+\.\d+$') { throw 'Use a stable tag' }
+          $new = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ([version]$env:BASELINE.Substring(1) -ge [version]$new) { throw 'Candidate must be newer' }
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/okf-qa-artifacts"
+          $old = "OKFarium_$($env:BASELINE.Substring(1))_x64-online-setup.exe"
+          gh release download $env:BASELINE --repo "$env:GITHUB_REPOSITORY" --pattern $old --pattern "$old.sha256" --dir $dir.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $name = "OKFarium_${new}_x64-online-setup.exe"
+          Copy-Item -LiteralPath "dist/installers/$name","dist/installers/$name.sha256" -Destination $dir.FullName
+          node tests/installed-windows-upgrade.mjs $env:BASELINE "v$new"
+          exit $LASTEXITCODE
+      - name: Export only exact qualified Windows release files
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed-windows-assets
+          path: |
+            dist/installers/OKFarium_*_x64-online-setup.exe
+            dist/installers/OKFarium_*_x64-online-setup.exe.sha256
+            dist/installers/OKFarium_*_x64-online-setup.exe.sig
+            dist/installers/OKFarium_*_x64-setup.exe
+            dist/installers/OKFarium_*_x64-setup.exe.sha256
+            dist/installers/latest.json
+          if-no-files-found: error
+          retention-days: 7

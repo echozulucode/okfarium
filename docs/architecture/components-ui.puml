@@ -1,0 +1,32 @@
+@startuml components-ui
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Component>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: desktop page components
+
+LAYOUT_TOP_DOWN()
+
+Person(person, "Bundle reader", "Browses, searches and checks local knowledge bundles.")
+Component(cmds, "Command handlers", "main.rs", "Runs each request on a worker thread.")
+Container_Boundary(ui, "Desktop page") {
+  Component(libview, "Library view", "app.js", "Shows the bundle list, the filter and the result cards.")
+  Component(readerc, "Reader", "reader.js, markdown-it", "Shows an article and follows its links.")
+  Component(smallg, "Graph canvas", "graph.js", "Draws a graph of up to 600 pages in a sandboxed frame.")
+  Component(tiledg, "Tiled graph", "tiled-graph.js", "Draws a large graph by loading only the visible tiles.")
+  Component(category, "Category colors", "category.js", "Gives a top folder the same color in every view.")
+}
+
+Rel(person, libview, "filters, searches and opens")
+Rel(libview, readerc, "opens an article")
+Rel(libview, smallg, "opens a graph of up to 600 pages")
+Rel(libview, tiledg, "opens a larger graph")
+Rel(libview, category, "asks for a color")
+Rel(tiledg, category, "asks for a color")
+Rel(libview, cmds, "calls", "Tauri IPC")
+Rel(readerc, cmds, "asks for a page or reference", "Tauri IPC")
+Rel(tiledg, libview, "asks for tiles and pages", "Frame messages")
+
+SHOW_LEGEND()
+@enduml

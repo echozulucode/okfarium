@@ -28,7 +28,7 @@ const staging=await net.createServer().listen(0,'127.0.0.1');
 await new Promise(r=>staging.listening?r():staging.once('listening',r));
 const port=staging.address().port;
 await new Promise((r,reject)=>staging.close(error=>error?reject(error):r()));
-const env={...process.env,OKFARIUM_CONFIG_HOME:join(home,'isolated settings'),OKFARIUM_INDEX_HOME:join(home,'isolated index'),OKFARIUM_NO_INDEX:'0',WEBVIEW2_USER_DATA_FOLDER:join(home,'webview'),
+const env={...process.env,OKFARIUM_UPDATE_DISABLED:"1",OKFARIUM_CONFIG_HOME:join(home,'isolated settings'),OKFARIUM_INDEX_HOME:join(home,'isolated index'),OKFARIUM_NO_INDEX:'0',WEBVIEW2_USER_DATA_FOLDER:join(home,'webview'),
  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking'};
 for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];
 env.PATH=join(process.env.SystemRoot,'System32');
@@ -57,6 +57,11 @@ try{
  await setupButton.click();
  const setup=p.getByRole('dialog',{name:'About & Setup'});
  await setup.waitFor();
+ if (await setup.locator('#setupUpdates').count()) {
+  await p.waitForFunction(()=>document.querySelector('#updateStatus').textContent.includes('disabled for this session'));
+  assert.equal(await setup.locator('#checkUpdates').isDisabled(),true);
+  assert.equal(await setup.locator('#installUpdate').isHidden(),true);
+ }
  // The modal opens before get_setup_info returns. Wait for its completion,
  // not just the visible dialog; keep the exact version and cache assertions.
  await p.waitForFunction(()=>{const status=document.querySelector('#setupStatus');return status.hidden||status.classList.contains('setup-error')});

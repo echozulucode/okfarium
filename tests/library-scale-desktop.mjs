@@ -23,7 +23,7 @@ async function launch(label){
  const port=socket.address().port;await new Promise(r=>socket.close(r));
  const start=performance.now();
  app=spawn(exe,[],{cwd:root,windowsHide:true,stdio:'ignore',env:{
-  ...process.env,OKFARIUM_CONFIG_HOME:settings,OKFARIUM_INDEX_HOME:cache,OKFARIUM_NO_INDEX:'0',
+  ...process.env,OKFARIUM_UPDATE_DISABLED:"1",OKFARIUM_CONFIG_HOME:settings,OKFARIUM_INDEX_HOME:cache,OKFARIUM_NO_INDEX:'0',
   WEBVIEW2_USER_DATA_FOLDER:join(root,'webview'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1 --disable-background-networking'
  }});

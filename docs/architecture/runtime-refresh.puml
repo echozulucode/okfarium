@@ -1,0 +1,28 @@
+@startuml runtime-refresh
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Sequence>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: refreshing an index
+
+Person(scripter, "Script or CI job", "Runs the command-line tool and reads its exit code.")
+Component(clifront, "Command parser", "main.rs", "Reads the options and chooses the direct or the indexed path.")
+Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+Component(wlock, "Writer lock", "File lock", "Lets one process publish at a time.")
+Component(capture, "Capture", "lib.rs", "Reads a folder safely into one snapshot, with a receipt of what was left out.")
+Component(publish, "Publisher", "SQLite transaction", "Writes a complete generation and switches to it in one step.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+
+Rel(scripter, clifront, "index-refresh")
+Rel(clifront, store, "refresh")
+Rel(store, wlock, "takes the lock, waits up to 5 s")
+Rel(store, capture, "reads the folder")
+Rel(capture, store, "files and a receipt")
+Rel(store, publish, "only if the receipt is complete and the content or date is new")
+Rel(publish, cache, "text, words, review and graph in one transaction")
+Rel(publish, cache, "removes generations older than two")
+Rel(store, clifront, "new or unchanged generation")
+Rel(clifront, scripter, "JSON, source-checked")
+
+@enduml

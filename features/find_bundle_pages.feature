@@ -35,3 +35,9 @@ Feature: Find bundle pages
     Given a query has more matches than requested
     When the operator searches from the CLI
     Then the result identifies the number of matches beyond those returned
+
+  @cli @planned @OKF-I012
+  Scenario: Search a very large bundle outside Desktop
+    Given Desktop can search a bundle that exceeds the ordinary snapshot limit
+    When the operator searches the same bundle from the CLI
+    Then the matching pages are returned

@@ -1,6 +1,6 @@
 {
   "productName": "OKFarium",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "identifier": "com.echozed.okfarium",
   "build": {
     "frontendDist": "../ui"
@@ -32,5 +32,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "windows": {
+        "installMode": "passive"
+      },
+      "endpoints": [
+        "https://github.com/echozulucode/okfarium/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEzMUI2ODlCRTFEMDg2NzUKUldSMWh0RGhtMmdiRThLRmxjZUlCeEZtN1BPK3UrNUVSRjkzSCtWY2M5ZmlQOE1tZTNJbGpsTEsK",
+      "requireSignedVersion": true
+    }
   }
 }

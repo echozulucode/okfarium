@@ -45,3 +45,12 @@ documents:
     purpose: Multi-bundle candidate release evidence
   - path: releases/0.1.8.md
     purpose: User-facing changes since 0.1.7
+
+  - path: executive-overview.md
+    purpose: Decision summary for adoption
+  - path: product-overview.md
+    purpose: What OKFarium does for its users
+  - path: architecture-overview.md
+    purpose: C4 architecture, flows, limits and decisions of 0.1.8
+  - path: roadmap.md
+    purpose: Current limits and the work recorded for them

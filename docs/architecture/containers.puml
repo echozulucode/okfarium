@@ -1,0 +1,40 @@
+@startuml containers
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Container>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: containers
+
+LAYOUT_TOP_DOWN()
+
+Person(person, "Bundle reader", "Browses, searches and checks local knowledge bundles.")
+Person(scripter, "Script or CI job", "Runs the command-line tool and reads its exit code.")
+System_Ext(agent, "AI client", "Asks questions through the MCP server and reads cited pages.")
+System_Ext(bundles, "Knowledge bundles", "The owner's OKF folders. OKFarium only reads them.")
+System_Boundary(okfarium, "OKFarium") {
+  Container(ui, "Desktop page", "HTML, plain JavaScript", "Shows the library, the reader and the graphs.")
+  Container(desktop, "Desktop program", "Rust, Tauri 2", "Answers 20 commands from the page, and holds the open library.")
+  Container(cli, "Command-line tool", "Rust, okfarium", "Runs one command, prints text or JSON and ends.")
+  Container(mcpsrv, "MCP server", "Rust, rmcp, stdio", "Offers up to seven read-only tools to one AI client.")
+  ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+  ContainerDb(library, "Saved library", "JSON file", "Holds the list of folders that the desktop app reopens.")
+  ContainerDb(exports, "Exported files", "HTML, JSON", "Holds graph pages and reports that a person or script writes.")
+}
+
+Rel(person, ui, "browses, reads and searches", "Mouse and keyboard")
+Rel(scripter, cli, "runs", "Command line")
+Rel(agent, mcpsrv, "calls tools", "MCP, JSON-RPC over stdio")
+Rel(ui, desktop, "asks for lists, pages, tiles and searches", "Tauri IPC")
+Rel(desktop, cache, "searches and builds", "SQLite")
+Rel(cli, cache, "searches, refreshes and builds", "SQLite")
+Rel(mcpsrv, cache, "searches, and builds on the first question", "SQLite")
+Rel(desktop, bundles, "captures and reads pages", "Files")
+Rel(cli, bundles, "captures", "Files")
+Rel(mcpsrv, bundles, "captures on demand", "Files")
+Rel(desktop, library, "remembers and forgets folders", "JSON, file lock")
+Rel(cli, exports, "writes graph and report output", "HTML, JSON")
+Rel(person, exports, "opens an exported graph", "Web browser")
+
+SHOW_LEGEND()
+@enduml

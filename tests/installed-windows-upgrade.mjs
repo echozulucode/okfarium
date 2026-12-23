@@ -3,6 +3,8 @@ import {spawnSync} from 'node:child_process';
 import {access,mkdir,mkdtemp,readFile,readdir,rename,writeFile} from 'node:fs/promises';
 import {join,resolve,toNamespacedPath} from 'node:path';
 import {sha,verifyChecksum} from '../scripts/release-contract.mjs';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
 // Runs actual per-user NSIS installers, only on a disposable GitHub-hosted Windows VM.
 // GUI restore and real-picker tests are independent checks, not inferred from silent Setup.
@@ -32,13 +34,13 @@ async function absent(path){
 await absent(profile);
 await absent(appDir);
 await access(sevenZip);
-async function setup(tag){
+async function setup(tag,update=false){
  const name='OKFarium_'+tag.slice(1)+'_x64-online-setup.exe',path=join(artifacts,name);
  console.log('Verifying '+name+': '+await verifyChecksum(path,name));
  const extracted=join(root,'extracted-'+tag);await mkdir(extracted);
  shell(sevenZip,['x','-y','-o'+extracted,path]);
  const entries=(await readdir(extracted,{recursive:true,withFileTypes:true})).filter(e=>e.isFile());
- const installer=spawnSync(path,['/S','/D='+appDir],{windowsHide:true,timeout:180000,stdio:'inherit',windowsVerbatimArguments:true});
+ const installer=spawnSync(path,['/S',...(update?['/UPDATE']:[]),'/D='+appDir],{windowsHide:true,timeout:180000,stdio:'inherit',windowsVerbatimArguments:true});
  if(installer.error)throw installer.error;
  assert.equal(installer.status,0,'Setup failed: '+name);
  for(const binary of ['okfarium.exe','okfarium-desktop.exe']){
@@ -64,7 +66,31 @@ await mkdir(profile,{recursive:true});
 const baseline=JSON.stringify({version:1,roots:fixtures});
 await writeFile(registry,baseline);
 await rename(join(root,'Fixture-7'),join(root,'offline-root'));
-await setup(newTag);
+// v0.1.9 introduces an explicit sidecar guard. Test the updater's /UPDATE mode
+// with a genuinely connected stdio MCP host, then close the host normally.
+if (newTag==='v0.1.9') {
+ const binary=join(appDir,'okfarium.exe'), desktop=join(appDir,'okfarium-desktop.exe');
+ const before=[await sha(binary),await sha(desktop)];
+ const client=new Client({name:'installed-upgrade-qa',version:'1.0.0'});
+ const transport=new StdioClientTransport({command:binary,args:['mcp','--bundle',join(root,'Fixture-0')]});
+ try {
+  await client.connect(transport);
+  assert.ok((await client.listTools()).tools.length>0);
+  const name='OKFarium_'+newTag.slice(1)+'_x64-online-setup.exe';
+  const setupFile=join(artifacts,name);await verifyChecksum(setupFile,name);
+  const blocked=spawnSync(setupFile,['/S','/UPDATE','/D='+appDir],{
+   windowsHide:true,timeout:180000,stdio:'inherit',windowsVerbatimArguments:true});
+  if(blocked.error)throw blocked.error;
+  assert.notEqual(blocked.status,0,'Setup must refuse a connected MCP host');
+  assert.deepEqual([await sha(binary),await sha(desktop)],before,'Refusal changed installed binaries');
+  assert.equal(await readFile(registry,'utf8'),baseline);
+  assert.ok((await client.listTools()).tools.length>0,'Existing MCP session did not survive refusal');
+  console.log('PASS: connected MCP host blocked update before replacement; both binaries and registry unchanged.');
+ } finally {await client.close();}
+ await setup(newTag,true);
+} else {
+ await setup(newTag);
+}
 assert.equal(await readFile(registry,'utf8'),baseline,'Actual Setup changed the saved registry including an unavailable root');
 await rename(join(root,'offline-root'),join(root,'Fixture-7'));
 console.log(shell(process.execPath,['scripts/test-installed-cli.mjs',join(appDir,'okfarium.exe')]));

@@ -1,0 +1,44 @@
+@startuml components-core-library
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Component>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: core library and its two front ends
+
+LAYOUT_TOP_DOWN()
+
+Component(clifront, "Command parser", "main.rs", "Reads the options and chooses the direct or the indexed path.")
+Component(gcmd, "Graph index commands", "graph_cli.rs", "Builds and pages the exact graph index from a terminal.")
+Component(mcpfront, "MCP adapter", "mcp.rs", "Checks the arguments and shapes the seven tool answers.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+System_Ext(bundles, "Knowledge bundles", "The owner's OKF folders. OKFarium only reads them.")
+Container_Boundary(core, "okfarium_core, inside every program") {
+  Component(capture, "Capture", "lib.rs", "Reads a folder safely into one snapshot, with a receipt of what was left out.")
+  Component(direct, "Direct search and read", "lib.rs", "Searches and reads a snapshot in memory.")
+  Component(review, "Review engine", "review.rs", "Checks the format and the profile, and builds the graph data.")
+  Component(html, "HTML writers", "review.rs", "Writes self-contained graph, report and explorer pages.")
+  Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+  Component(graphidx, "Exact graph index", "sqlite_index/graph.rs", "Stores every page, link and occurrence of a large bundle.")
+  Component(crt, "Cache location", "cache_runtime.rs", "Finds and checks the private cache folder.")
+}
+
+Rel(clifront, capture, "captures a folder or reads JSON")
+Rel(clifront, direct, "searches without an index")
+Rel(clifront, store, "searches with an index")
+Rel(clifront, gcmd, "hands over graph-index")
+Rel(gcmd, graphidx, "builds and pages")
+Rel(mcpfront, store, "searches with an index")
+Rel(mcpfront, direct, "searches without an index")
+Rel(mcpfront, review, "checks and builds the graph")
+Rel(clifront, review, "checks and builds the graph")
+Rel(clifront, html, "writes pages")
+Rel(store, crt, "opens inside the checked folder")
+Rel(graphidx, review, "uses the same link rules")
+Rel(store, capture, "captures before publishing")
+Rel(capture, bundles, "reads Markdown files", "Files")
+Rel(store, cache, "publishes and searches", "SQLite")
+Rel(graphidx, cache, "publishes and pages", "SQLite")
+
+SHOW_LEGEND()
+@enduml

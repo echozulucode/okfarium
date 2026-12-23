@@ -143,3 +143,16 @@ build-help:
 [windows]
 test-library-scale:
     node tests/library-scale-desktop.mjs --full
+
+# One-time interactive signing key setup (private key stays outside the repo).
+updater-key:
+    node scripts/updater-key.mjs
+
+# Sign the qualified online Windows NSIS package and create latest.json, without publishing.
+[windows]
+sign-updater:
+    node scripts/sign-updater.mjs
+
+# Install the pinned version-aware Tauri signing CLI; never installs a global package.
+updater-tools:
+    npm install --prefix .tmp/okfarium-updater-tool --ignore-scripts --no-audit --no-fund --no-package-lock --save-exact @tauri-apps/cli@2.12.5

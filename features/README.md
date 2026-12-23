@@ -14,9 +14,12 @@ The Gherkin describes externally visible behavior. It does not drive the existin
 | Validate structure and evidence | [Review bundle quality](review_bundle_quality.feature) | `native/tests/core_contract.rs`, frozen parity and public test fixtures |
 | Script local reports and exports | [Automate bundle workflows](automate_bundle_workflows.feature) | `tests/native-parity.test.mjs`; add operational status and offline export navigation |
 | Use local MCP | [Access bundles from an assistant](access_bundles_from_an_assistant.feature) | `tests/native-mcp-contract.test.mjs`, `tests/native-parity.test.mjs`, `tests/native-index.test.mjs`; named client smoke remains open |
+| Know how current an answer is | [Work with saved knowledge](work_with_saved_knowledge.feature) | `tests/native-index.test.mjs` and the Rust storage tests; add the missing-folder and index-location cases |
 | Limit access | [Protect local bundle scope](protect_local_bundle_scope.feature) | Core tests and native MCP tests; keep platform-specific filesystem cases separate |
 | Install Windows and Ubuntu packages | [Install Desktop and local tools](install_desktop_and_local_tools.feature) | scripts/test-installed-cli.mjs; the Ubuntu DEB lifecycle was checked in a disposable runtime; Windows Setup requires a clean VM and four scenario-specific receipts; see the [installer gate](../docs/release-verification.md) |
 | Run the Windows ZIP | [Run the portable candidate](run_the_portable_candidate.feature) | `tests/desktop.mjs`, package scripts and prior unpacked smoke; clean VM remains open |
 | Restore high-value portable workflows | [Portable review and discovery](portable_review_and_discovery.feature) | Proposed; implement and automate each behavior before removing `@planned` |
+
+A scenario tagged `@planned` with an issue ID, such as `@OKF-I010`, describes the expected behavior for an open issue in [issues.yaml](../docs/issues.yaml). The current release does not meet it.
 
 Use the fictional Bench Notes bundle or purpose-built synthetic fixtures. Never require a personal knowledge repository or network for these tests. Limits, format versions, fixture counts, CLI status values and protocol field names belong in the harness or fixture data rather than prose. The original two extraction smoke features were consolidated here so scenarios have one maintained home. Surface tags identify the boundary under test; they do not imply step definitions exist.

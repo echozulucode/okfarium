@@ -13,7 +13,7 @@ const here = resolve('desktop/src-tauri');
 const target = resolve('target/installer', host.triple);
 const out = resolve('dist/installers');
 const stage = join(here, 'binaries');
-const env = { ...process.env, CARGO_TARGET_DIR: target };
+const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^TAURI_.*(?:KEY|PASS|PASSWORD)/i.test(name))), CARGO_TARGET_DIR: target };
 const offline = process.argv.includes('--offline') ? ['--offline'] : [];
 const onlineWebview = process.argv.includes('--online-webview');
 if (onlineWebview && process.platform !== 'win32') throw Error('--online-webview is Windows-only.');
@@ -59,7 +59,8 @@ for (const manifest of ['native/Cargo.toml', 'desktop/src-tauri/Cargo.toml']) {
 }
 await writeFile(join(stage, 'rust-dependency-notices.txt'), [...unique].sort().map(([, text]) => text).join('\n\n--------\n\n'));
 // Local candidates are unsigned. The Tauri build and package use the same effective configuration.
-run('cargo', ['tauri', 'build', '--ci', '--no-sign', '--target', host.triple, '--bundles', host.bundle,
+const cli = process.env.OKFARIUM_TAURI_CLI;
+run(cli ? process.execPath : 'cargo', [...(cli ? [resolve(cli)] : ['tauri']), 'build', '--ci', '--no-sign', '--target', host.triple, '--bundles', host.bundle,
   '--config', 'installer.conf.json', '--config', 'installer-' + host.config + '.conf.json',
   ...webviewConfig, '--', '--locked', ...offline], here);
 const built = join(release, 'bundle', host.bundle);

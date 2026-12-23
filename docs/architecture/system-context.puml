@@ -1,0 +1,28 @@
+@startuml system-context
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Context>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: system context
+
+LAYOUT_TOP_DOWN()
+
+Person(person, "Bundle reader", "Browses, searches and checks local knowledge bundles.")
+Person(scripter, "Script or CI job", "Runs the command-line tool and reads its exit code.")
+System_Ext(agent, "AI client", "Asks questions through the MCP server and reads cited pages.")
+System(okfarium, "OKFarium", "Reads, searches, graphs and checks knowledge bundles on one computer.")
+System_Ext(bundles, "Knowledge bundles", "The owner's OKF folders. OKFarium only reads them.")
+System_Ext(releases, "GitHub releases", "Holds the installers and their checksum files.")
+System_Ext(webview2, "Web runtime", "Draws the desktop window. The operating system or the installer supplies it.")
+
+Rel(person, okfarium, "browses, searches and checks", "Desktop window")
+Rel_R(person, agent, "asks a question", "Natural language")
+Rel(scripter, okfarium, "runs commands", "Command line")
+Rel(agent, okfarium, "searches and reads pages", "MCP over stdio")
+Rel(okfarium, bundles, "reads, never writes", "Local files")
+Rel(okfarium, webview2, "draws the window", "System component")
+Rel(person, releases, "downloads an installer", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

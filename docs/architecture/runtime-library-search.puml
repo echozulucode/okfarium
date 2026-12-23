@@ -1,0 +1,26 @@
+@startuml runtime-library-search
+' C4-PlantUML as bundled with PlantUML
+!include <C4/C4_Sequence>
+
+skinparam nodesep 50
+skinparam ranksep 70
+title OKFarium 0.1.8: searching all bundles
+
+Person(person, "Bundle reader", "Browses, searches and checks local knowledge bundles.")
+Component(libview, "Library view", "app.js", "Shows the bundle list, the filter and the result cards.")
+Component(cmds, "Command handlers", "main.rs", "Runs each request on a worker thread.")
+Component(catalog, "Catalog", "catalog.rs", "Holds the open bundles and chooses the search and graph path for each.")
+Component(store, "Search index", "sqlite_index.rs", "Publishes and searches the shared text index.")
+ContainerDb(cache, "Shared index", "SQLite, FTS5, WAL", "Holds derived copies for search and graphs. It can be deleted and built again.")
+
+Rel(person, libview, "types a word")
+Rel(libview, cmds, "search, 100 ms after the last key")
+Rel(cmds, catalog, "one search at a time, with a ticket")
+Rel(catalog, store, "for each bundle: best 100 paths and scores")
+Rel(store, cache, "reads the words, no page text")
+Rel(catalog, catalog, "keeps the best 100, stops if the ticket is old")
+Rel(catalog, store, "reads the text of those pages only")
+Rel(catalog, cmds, "cards with title, tags and matching line")
+Rel(cmds, libview, "up to 100 cards")
+
+@enduml
