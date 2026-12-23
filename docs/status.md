@@ -1,8 +1,8 @@
 # OKFarium candidate status
 
-## 0.2.0 local candidate
+## 0.2.0 published
 
-[Changes and compatibility notes](releases/0.2.0.md) cover the combined release. Only the online Windows setup is targeted. Signing, interactive upgrade checks and publication remain separate.
+[Changes and compatibility notes](releases/0.2.0.md) cover the combined release. [Release evidence](release-0.2.0.md): stable latest published 2026-12-23, signed hosted Windows Setup upgrade, exact package checks, anonymous public assets and production updater library check passed. Interactive installed-app update and clean-VM manual receipts remain open; the user can test About & Setup > Check for updates.
 
 ## Earlier OKF-L1 work on larger saved libraries
 

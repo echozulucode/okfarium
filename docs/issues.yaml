@@ -147,9 +147,10 @@ issues:
     expected: 'An installed updater-capable build offers a newer signed stable release and updates after explicit confirmation, relaunching with saved bundle registry and a working CLI/MCP.'
     trace_link: signed-updates-plan.md
     status: open
-    next_action: 'Exercise the full interactive updater path using a disposable test profile and two advancing signed builds before declaring the next updater release fully qualified.'
+    next_action: 'Exercise real installed v0.1.9 to v0.2.0 via About & Setup, with a disposable profile or explicit owner test; verify relaunch, saved roots, article and CLI/MCP. Do not infer from silent Setup or mock runtime.'
     history:
       - 2026-12-23: v0.1.9 published as manual bootstrap after automated qualification; first real advancing in-app installation remains separate.
+      - 2026-12-23: v0.2.0 published; exact signed Setup upgrade and production feed check/download passed. Interactive install and restart not yet observed; see release-0.2.0.md.
 
   - id: OKF-I018
     title: Discover bundles below the selected repository

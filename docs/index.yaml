@@ -60,3 +60,8 @@ documents:
     purpose: Signed updater bootstrap test and publication evidence
   - path: releases/0.1.9.md
     purpose: User-facing changes since 0.1.8
+
+  - path: release-0.2.0.md
+    purpose: Signed release, exact package verification and publication evidence
+  - path: releases/0.2.0.md
+    purpose: User-facing changes since 0.1.9

@@ -65,3 +65,8 @@ lessons:
     finding: An updater may replace multiple executables even though it only closes Desktop; a connected CLI or MCP process can lock the sidecar.
     apply: Check the exact installed CLI path before download and replacement; abort Setup before file replacement on a locked executable. Qualify active session refusal, unchanged binaries and registry, then retry after normal client closure.
     evidence: release-0.1.9.md
+
+  - id: OKF-L015
+    finding: The unchanged installed updater uses the public stable latest endpoint; a draft cannot qualify that production route.
+    apply: Verify exact signed assets and Setup lifecycle before publication; after publication verify anonymous latest feed and pinned updater check/download, then separately obtain real interactive confirmation, install, relaunch and saved-library receipt.
+    evidence: release-0.2.0.md
