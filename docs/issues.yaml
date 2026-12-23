@@ -91,8 +91,8 @@ issues:
     observed: 'validate counts all findings but lists 100, for JSON and HTML. It refuses --limit and has no offset option. Reproduced with the installed 0.1.6 on a bundle with 390 findings; 0.1.8 has the same default (native/src/review.rs:1033-1042).'
     expected: 'The operator can read every finding of a folder from the command line.'
     trace_link: ../features/review_bundle_quality.feature
-    status: open
-    next_action: 'Add offset and limit options, or list all findings in the HTML report.'
+    status: resolved
+    next_action: Retain cross-surface pagination and complete omission regressions.
     history:
       - 2026-12-23: Found while the documentation was checked against commit e29f39d.
   - id: OKF-I012

@@ -217,6 +217,25 @@ impl Store {
         self.review_page(generation, 0, 100)
     }
 
+    pub fn maintenance_issues(
+        &self,
+        generation: &str,
+        offset: usize,
+        limit: Option<usize>,
+    ) -> Result<Value> {
+        let report = self.projection(
+            Some(generation),
+            "SELECT report FROM generation WHERE seq=?1",
+        )?;
+        let receipt = self.receipt(Some(generation))?;
+        Ok(crate::maintenance::from_review(
+            report,
+            receipt.omissions(),
+            offset,
+            limit,
+        ))
+    }
+
     pub fn review_page(
         &self,
         generation: Option<&str>,

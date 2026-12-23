@@ -29,3 +29,15 @@ To bypass the persistent index, set `OKFARIUM_NO_INDEX` to the string `1` in the
 References: [Claude Code](https://code.claude.com/docs/en/mcp), [Claude Desktop configuration](https://py.sdk.modelcontextprotocol.io/get-started/real-host/), [Antigravity](https://antigravity.google/docs/mcp/?tab=ide), [OpenCode 2.x](https://opencode.ai/docs/mcp-servers/), [OpenCode 1.x](https://opencode.ai/v1/docs/mcp-servers/).
 
 A configured repository may contain one marked bundle. Check the relative selection notice in **list_bundles**. For multiple matches configure each desired subfolder explicitly. Listing checks markers and cached titles without capturing all pages. Before a no-index session reads pages, only the folder label and discovery status are available.
+
+### Maintenance review
+
+Call **maintenance_issues** with the ID returned by **list_bundles**.
+
+~~~json
+{"bundle":"bundle-1","offset":0,"limit":100}
+~~~
+
+Follow **pagination.nextOffset** until null. When **snapshot.generation** is present, pass it as **generation** on subsequent calls. Otherwise keep the same stdio session. Check **snapshot.captureDigest** and **asOf** across pages. Merge **files** by relative path and append its entries, since a file can span pages. The total counts both review findings and capture omissions. No tool applies the suggested repairs.
+
+Call **index_refresh** before reviewing edits. If a complete saved index rejects an incomplete refresh, the cached report still describes the old generation. Use direct CLI validation with **--format maintenance** or a fresh server with **OKFARIUM_NO_INDEX=1** to inspect the current partial capture.

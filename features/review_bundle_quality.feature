@@ -50,14 +50,14 @@ Feature: Review bundle quality
     Then the page is reported as stale
     And the finding does not fail structural validation
 
-  @planned @OKF-I010
+  @OKF-I010
   Scenario: Hand the issues of a bundle to a maintenance assistant
     Given a bundle has findings and pages that could not be included
     When the maintainer asks for a list of issues to repair
     Then the list names every affected page with its reason and suggested repair
     And the bundle files are unchanged
 
-  @planned @OKF-I011
+  @OKF-I011
   Scenario: Read all findings from the command line
     Given a bundle has more findings than one report lists
     When the maintainer asks the command line for the next findings

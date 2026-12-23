@@ -517,7 +517,6 @@ pub fn inspect(input: &Input) -> (Value, Value) {
     inspect_impl(input, false)
 }
 
-#[cfg(feature = "sqlite-index")]
 pub(crate) fn inspect_for_index(input: &Input) -> (Value, Value) {
     inspect_impl(input, true)
 }
@@ -1471,6 +1470,17 @@ pub fn review_html(report: &Value) -> String {
         );
     }
     body += "</ul></section>";
+    let page = &report["pagination"];
+    if page["offset"] != 0 || !page["nextOffset"].is_null() {
+        body += &format!(
+            "<p>Finding offset {} of {}. Next offset: {}.</p>",
+            page["offset"],
+            page["total"],
+            page["nextOffset"]
+                .as_u64()
+                .map_or("end".to_owned(), |n| n.to_string())
+        );
+    }
     if report["capture"]["status"] == "incomplete" {
         body += &format!(
             "<section><h2>Capture omissions ({})</h2><ul>",

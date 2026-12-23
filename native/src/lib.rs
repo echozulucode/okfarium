@@ -15,7 +15,9 @@ pub mod cache_runtime;
 pub mod sqlite_index;
 
 pub mod discovery;
+mod maintenance;
 mod review;
+pub use maintenance::maintenance_issues;
 pub use review::{explorer_html, front as parse_frontmatter, graph_html, inspect, review_html};
 
 pub type Result<T> = std::result::Result<T, String>;

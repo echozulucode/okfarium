@@ -57,7 +57,7 @@ struct State {
 #[derive(Clone)]
 struct Host(Arc<State>);
 
-const TOOLS: [(&str, &str, &[&str], &[&str]); 7] = [
+const TOOLS: [(&str, &str, &[&str], &[&str]); 8] = [
     (
         "list_bundles",
         "List configured bundle IDs and available index state without returning host paths.",
@@ -79,6 +79,12 @@ const TOOLS: [(&str, &str, &[&str], &[&str]); 7] = [
     (
         "validate",
         "Review format and links in a captured bundle.",
+        &["bundle", "offset", "limit", "generation"],
+        &["bundle"],
+    ),
+    (
+        "maintenance_issues",
+        "Page all findings and capture omissions by file. Follow nextOffset until null. Each issue includes a stable ID and repair advice.",
         &["bundle", "offset", "limit", "generation"],
         &["bundle"],
     ),
@@ -236,7 +242,7 @@ impl Host {
                 "read_page" => {
                     string("path", 512)?;
                 }
-                "validate" => {
+                "validate" | "maintenance_issues" => {
                     num("offset", 0, 9_007_199_254_740_991)?;
                     num("limit", 1, 1000)?;
                 }
@@ -280,6 +286,11 @@ impl Host {
                     num("limit", 1, 100)?.unwrap_or(30),
                 )?,
                 "read_page" => store.read(g, string("path", 512)?)?,
+                "maintenance_issues" => store.maintenance_issues(
+                    &id,
+                    num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
+                    Some(num("limit", 1, 1000)?.unwrap_or(100)),
+                )?,
                 "validate" => store.review_page(
                     g,
                     num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
@@ -301,6 +312,11 @@ impl Host {
                 input.search(string("query", 180)?, num("limit", 1, 100)?.unwrap_or(30))?,
             ),
             "read_page" => CallToolResult::structured(input.read(string("path", 512)?)?),
+            "maintenance_issues" => CallToolResult::structured(okfarium_core::maintenance_issues(
+                &input,
+                num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
+                Some(num("limit", 1, 1000)?.unwrap_or(100)),
+            )),
             "validate" => {
                 let mut working = (*input).clone();
                 working.offset = num("offset", 0, 9_007_199_254_740_991)?;

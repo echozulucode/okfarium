@@ -18,7 +18,7 @@ This page collects today's limits and the work that is on record for them. It ha
 | Updates are installed by hand | None in version 0.1.8 | None | Not planned at this commit |
 | Unreadable pages | Open the rest with an omission notice and protect complete indexes | OKF-I010, OKF-I015 | Implemented |
 | Edits appear only after a refresh | Incremental refresh | [Quality roadmap](cli-mcp-quality-roadmap.md), OKF-3.2 | Recorded |
-| The review lists 100 findings on the command line | Stable, limited output | Quality roadmap, OKF-1.2, and OKF-I011 | Open |
+| Default review page of 100 findings | Page with offset and limit or request the complete maintenance report | OKF-1.2, OKF-I011 | Implemented |
 
 ## Bad files and upkeep
 
@@ -27,8 +27,8 @@ The goal is to be as flexible as possible: a bundle with problems should still b
 | Step | What it gives | Depends on |
 |---|---|---|
 | Open with a notice | The readable pages, and the names of the files that were left out | OKF-I010, OKF-I015 |
-| A complete list of issues | A list that a language model can work through from time to time | OKF-I011, because the command line lists 100 findings today |
-| Repair, if possible | Validate a bad file and fix it | A decision: OKFarium never writes to a bundle today |
+| A complete list of issues | A list that a language model can work through from time to time | Implemented in CLI and MCP (OKF-I011) |
+| Suggested repairs | Every issue includes an action for the maintainer | Read-only by design |
 
 ## Search and graphs
 
@@ -66,7 +66,7 @@ The [connection examples](../examples/mcp-configs/README.md) cover Claude Code, 
 
 These are choices, not gaps:
 
-- Editing pages. Repairing a bad file is a separate wish, listed above
+- Editing pages. The maintenance report suggests repairs for an external editor
 - A hosted service, accounts or syncing
 - Links that nobody wrote, such as guesses from similar text
 - A judgment about whether content is true

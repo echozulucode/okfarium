@@ -8,7 +8,7 @@ use std::{
 mod graph_cli;
 mod mcp;
 use okfarium_core::VERSION;
-const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|explore|graph-json|graph-html] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
+const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|maintenance|explore|graph-json|graph-html] [--offset N] [--limit N] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
 fn json(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v)
         .map(|s| s + "\n")
@@ -42,6 +42,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     let mut as_of = None;
     let mut format = None;
     let mut limit = None;
+    let mut offset = None;
     let mut raw = false;
     let mut indexed = false;
     let mut generation = None;
@@ -70,7 +71,10 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
                 ("validate" | "graph", "as-of") if as_of.is_none() => {
                     as_of = Some(take()?.to_owned())
                 }
-                ("search", "limit") if limit.is_none() => {
+                ("validate", "offset") if offset.is_none() => {
+                    offset = Some(take()?.parse::<usize>().map_err(|_| "Invalid --offset.")?)
+                }
+                ("search" | "validate", "limit") if limit.is_none() => {
                     limit = Some(take()?.parse::<usize>().map_err(|_| "Invalid --limit.")?)
                 }
                 ("get", "raw") if inline.is_none() && !raw => raw = true,
@@ -111,6 +115,14 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         }
     {
         return Err("Wrong arguments. See --help.".into());
+    }
+    if cmd == "validate" && (limit.is_some() || offset.is_some()) {
+        if limit.is_some_and(|n| !(1..=1000).contains(&n)) {
+            return Err("Use --limit 1–1000.".into());
+        }
+        if !matches!(format, None | Some("json" | "report" | "maintenance")) {
+            return Err("Pagination requires a review format.".into());
+        }
     }
     let path = Path::new(pos[0]);
     let resolved;
@@ -184,15 +196,19 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
                 let kind = format.unwrap_or("json");
                 let graph_view =
                     cmd == "graph" || matches!(kind, "explore" | "graph-json" | "graph-html");
-                let mut value = if graph_view {
+                let mut value = if kind == "maintenance" && cmd == "validate" {
+                    store.maintenance_issues(&id, offset.unwrap_or(0), limit)?
+                } else if graph_view {
                     store.graph(g)?
                 } else {
-                    store.review(g)?
+                    store.review_page(g, offset.unwrap_or(0), limit.unwrap_or(100))?
                 };
                 value["freshness"] = serde_json::json!("not-verified");
                 let status = u8::from(value["conformant"] != true);
                 let out = match (cmd, kind) {
-                    ("graph", "json") | ("validate", "json" | "graph-json") => json(&value)?,
+                    ("graph", "json") | ("validate", "json" | "graph-json" | "maintenance") => {
+                        json(&value)?
+                    }
                     ("graph", "html") | ("validate", "graph-html") => graph_html(&value)?,
                     ("validate", "report") => review_html(&value),
                     ("validate", "explore") => explorer_html(&value),
@@ -222,7 +238,13 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
             },
         ));
     }
-    let input = load(path, as_of)?;
+    let mut input = load(path, as_of)?;
+    if cmd == "validate" && format == Some("maintenance") {
+        let report = okfarium_core::maintenance_issues(&input, offset.unwrap_or(0), limit);
+        return Ok((u8::from(report["conformant"] != true), json(&report)?));
+    }
+    input.offset = offset.or(input.offset);
+    input.limit = limit.or(input.limit);
     let (report, graph) = inspect(&input);
     let status = u8::from(report["conformant"] != true);
     let output = match (cmd, format.unwrap_or("json")) {

@@ -41,7 +41,7 @@ test('native MCP discovers read-only tools and bundles without revealing host di
   const second = await fixture(t, 'WorkshopOnlyObservation');
   await using([demo, second], async c => {
     const {tools} = await c.listTools();
-    assert.deepEqual(tools.map(x => x.name), ['list_bundles','search','read_page','validate','graph']);
+    assert.deepEqual(tools.map(x => x.name), ['list_bundles','search','read_page','validate','maintenance_issues','graph']);
     for (const tool of tools) {
       assert.equal(tool.inputSchema.additionalProperties, false);
       assert.equal(tool.annotations.readOnlyHint, true);
@@ -237,4 +237,64 @@ test('repository discovery respects markers, ambiguity, plain indexes, scope and
   await mkdir(empty);
   await writeFile(join(empty,'a.md'),'# A');
   assert.match(check(empty).stderr,/No bundle start/);
+});
+
+test('maintenance covers every diagnostic and omission with stable IDs in CLI and MCP', async t=>{
+  const {readFile,readdir}=await import('node:fs/promises');
+  const dir=await fixture(t,Array.from({length:337},(_,i)=>'[Missing](unknown-'+(i%300)+'.md)').join('\n\n'));
+  const cache=await mkdtemp(join(tmpdir(),'maintenance-cache-'));
+  t.after(()=>rm(cache,{recursive:true,force:true}));
+  for(let i=0;i<123;i++)await writeFile(join(dir,'bad-'+i+'.md'),Buffer.from([255]));
+  const contents=async()=>Promise.all((await readdir(dir,{recursive:true})).filter(x=>x.endsWith('.md')).sort()
+    .map(async path=>[path,await readFile(join(dir,path))]));
+  const before=await contents();
+  const flat=r=>Object.values(r.files).flat();
+  let reference;
+  for(const indexed of [false,true]){
+    const env={...process.env,OKFARIUM_NO_INDEX:indexed?'0':'1',OKFARIUM_INDEX_HOME:cache};
+    const validate=(...flags)=>{
+      const out=spawnSync(exe,['validate',dir,...(indexed?['--indexed']:[]),...flags],{env,encoding:'utf8',maxBuffer:4*1024*1024});
+      assert.equal(out.status,1,out.stderr);
+      assert.ok(!out.stdout.includes(JSON.stringify(dir).slice(1,-1)));
+      return JSON.parse(out.stdout);
+    };
+    const report=validate('--format','maintenance');
+    assert.deepEqual(report,validate('--format','maintenance'));
+    const all=flat(report);
+    assert.equal(report.reviewStatus,'incomplete_capture');
+    assert.equal(report.omittedCount,123);
+    assert.ok(report.findingCount>=337);
+    assert.equal(all.length,report.findingCount+123);
+    assert.equal(new Set(all.map(i=>i.id)).size,all.length);
+    assert.equal(report.pagination.nextOffset,null);
+    for(const i of all)assert.ok(i.path&&i.ruleId&&i.message&&i.category&&i.remediation&&'line' in i);
+    for(let i=0;i<123;i++)assert.equal(report.files['bad-'+i+'.md'][0].reason,'invalid-markdown-encoding');
+    if(reference)assert.deepEqual(all,reference);
+    reference=all;
+    const diagnostics=[];
+    const pin=indexed?['--generation',report.snapshot.generation]:[];
+    for(let offset=0;offset!==null;){
+      const page=validate(...pin,'--limit','77','--offset',String(offset));
+      assert.equal(page.snapshot.digest,report.snapshot.digest);
+      diagnostics.push(...page.diagnostics);
+      offset=page.pagination.nextOffset;
+    }
+    assert.deepEqual(diagnostics,validate(...pin,'--limit','1000').diagnostics);
+    assert.equal(diagnostics.length,report.findingCount);
+    assert.deepEqual(flat(validate(...pin,'--format','maintenance','--offset','99','--limit','50')),all.slice(99,149));
+    const c=new Client({name:'maintenance-test',version:'1'});
+    try{
+      await c.connect(new StdioClientTransport({command:exe,args:['mcp','--bundle',dir],env,stderr:'pipe'}));
+      const seen=[];
+      for(let offset=0;offset!==null;){
+        const page=(await call(c,'maintenance_issues',{bundle:b,offset,limit:67,...(indexed?{generation:report.snapshot.generation}:{})})).structuredContent;
+        assert.deepEqual(page.snapshot,report.snapshot);
+        assert.equal(page.pagination.total,all.length);
+        seen.push(...flat(page));
+        offset=page.pagination.nextOffset;
+      }
+      assert.deepEqual(seen,all);
+    }finally{await c.close()}
+  }
+  assert.deepEqual(await contents(),before);
 });

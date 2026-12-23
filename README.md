@@ -53,7 +53,7 @@ For MCP, use `tools/okfarium.exe` as the command and `mcp --bundle <folder>` as 
 }
 ```
 
-The local MCP exposes list_bundles, search, read_page, validate, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
+The local MCP exposes list_bundles, search, read_page, validate, maintenance_issues, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
 
 ## Shared local index (Windows)
 
@@ -87,3 +87,14 @@ Apache License 2.0. See [NOTICE](NOTICE), [source provenance](docs/source-proven
 ### Opening repositories
 
 A root **index.md** takes precedence. Otherwise a single subfolder with **okf_version** in index frontmatter opens automatically. Multiple matches require a choice. Desktop also offers unversioned frontmatter candidates. Without a marker the selected folder remains usable. Discovery skips hidden and dependency folders and links. Select a narrower folder if discovery reaches 8 levels, 100,000 entries or 16 MiB of marker reads. These selection rules do not change OKF conformance.
+
+### Reviewing every issue
+
+~~~powershell
+.\okfarium.cmd validate .\examples\bench-notes --limit 100 --offset 100
+.\okfarium.cmd validate .\examples\bench-notes --format maintenance
+~~~
+
+JSON and HTML review pages accept a zero-based offset and a limit of 1–1000 (default 100). Follow **pagination.nextOffset** until null. The maintenance format returns all findings and every omitted entry unless you request a page. **files** groups issues by relative path. Each issue includes an ID, ruleId, category, message, remediation and line (null when unavailable). IDs use path, rule, field, evidence and occurrence number. An edit to the evidence or a rename can change an ID.
+
+Compare **snapshot.captureDigest** and **asOf** before combining maintenance pages. For indexed runs pass **--indexed --generation ID** to keep the same saved snapshot. After a refused refresh use direct validation for the current files. The saved generation still describes the earlier complete capture. Advice never changes the conformance verdict. OKFarium does not apply repairs.
