@@ -3,14 +3,6 @@ Feature: Install OKFarium Desktop and local tools
   A recipient can install Desktop and use its companion CLI and local MCP
   without first cloning the source or installing a development toolchain.
 
-  @manual @release @OKF-REL-WIN-01
-  Scenario: Install using the offline Windows setup without WebView2
-    Given a supported Windows x64 workstation without WebView2
-    When the user runs the offline Windows setup with networking disabled
-    Then the user can start OKFarium from Start
-    And the installed CLI can validate a fictional bundle
-    And an assistant can launch the installed CLI as a local MCP server
-
   @manual @release @OKF-REL-WIN-02
   Scenario: Install using the small Windows setup when WebView2 is present
     Given a supported Windows x64 workstation already has WebView2

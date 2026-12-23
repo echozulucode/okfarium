@@ -78,8 +78,7 @@ The result is one file that opens in a browser, even without a network. It conta
 
 | File | Choose it if |
 |---|---|
-| Windows online setup, 6.5 MB | You have Windows and a network connection |
-| Windows offline setup, 306 MB | The computer has no network |
+| Windows online setup | Windows x64 with WebView2 or internet access during setup |
 | Ubuntu package, 10.6 MB | You use Ubuntu 24.04 |
 
 All are on the [releases page](https://github.com/echozulucode/okfarium/releases), each with a checksum.

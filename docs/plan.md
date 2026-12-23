@@ -13,12 +13,12 @@ Next: OKF-1.2, with explicitly pinned CLI/MCP review inputs and a separate polic
 ## Initial installer verification work package
 
 1. Run the exact-package and isolated Ubuntu checks with [just verify-release](release-verification.md).
-2. Collect the four Windows receipts on reset disposable VMs. Do not sign off on a different WebView2 path or on extraction alone.
+2. Collect the three Windows receipts on reset disposable VMs. Do not sign off on a different WebView2 path or on extraction alone.
 3. Record named-client acceptance and cold-cache benchmark evidence independently of the installer status. Extend scenario-to-test IDs and wire the fast suite into CI next.
 
 ## Native installer handoff
 
-The [desktop installer guide](desktop-installers.md) covers Windows x64 NSIS and Ubuntu 24.04 amd64 DEB. Keep the existing Windows portable workflow and Linux headless container separate. For OKF-1.4.5, check the exact recipients' artifacts on clean Windows and Ubuntu, including package contents, shortcuts, uninstall, rollback, CLI and stdio graph read. Verify offline Windows setup on a machine without WebView2. Retain checksums and record the build source; signing and release publication remain separate.
+The [desktop installer guide](desktop-installers.md) covers Windows x64 NSIS and Ubuntu 24.04 amd64 DEB. Keep the existing Windows portable workflow and Linux headless container separate. For OKF-1.4.5, check the exact recipients' artifacts on clean Windows and Ubuntu, including package contents, shortcuts, uninstall, rollback, CLI and stdio graph read. Verify runtime reuse offline and download on a connected machine without WebView2. Retain checksums and record the build source; signing and release publication remain separate.
 
 ## Full Graph scalability
 

@@ -30,9 +30,10 @@ const image = flags.get('--ubuntu-image') ?? 'localhost/okfarium-ubuntu-installe
 const scratch = await mkdtemp(join(tmpdir(), 'okfarium-release-'));
 const report = {version, generatedUtc:new Date().toISOString(), checks:[], warnings:[]};
 const fixture = join(root, 'examples/bench-notes');
+const [major,minor,patch] = version.split('.').map(Number);
+const baseline = version === '0.2.0' ? '0.1.9' : patch > 0 ? [major,minor,patch-1].join('.') : null;
 const packages = [
   ['windows-small', 'OKFarium_' + version + '_x64-online-setup.exe'],
-  ['windows-offline', 'OKFarium_' + version + '_x64-setup.exe'],
   ['ubuntu', 'OKFarium_' + version + '_amd64.deb']
 ];
 const hashes = new Map();
@@ -66,8 +67,8 @@ async function windowsPayload(id, file) {
   assert.ok(!entries.some(p=>/(\.md$|\.sqlite3?$|\.db$|\.log$|(^|[\\/])(?:bundles\.json|node\.exe)$)/i.test(p)
     && !['README.md','SOURCE-PROVENANCE.md'].includes(basename(p))), 'Unexpected private data or runtime');
   const webview = entries.filter(p=>/webview2.*\.exe$/i.test(p));
-  assert.equal(webview.length, id === 'windows-offline' ? 1 : 0);
-  if (id === 'windows-offline') assert.ok((await stat(webview[0])).size > 100*1024*1024, 'Expected the full offline WebView2 installer');
+  assert.equal(webview.length, 0, "Setup must not embed WebView2");
+
   assert.equal(run(cli,['--version']).trim(), version);
   run(process.execPath, ['scripts/test-installed-cli.mjs',cli]);
   const qa = join(dir,'smoke');
@@ -83,9 +84,8 @@ async function windowsPayload(id, file) {
     run(process.execPath, ['tests/tiled-desktop.mjs'], {env, timeout: 300000});
     run(process.execPath, ['tests/group-map-desktop.mjs'], {env, timeout: 120000});
     // Compare the exact prior payload when available. This is not a Windows Setup receipt.
-    const previous = version.split('.').map(Number);
-    if (previous[2] > 0) {
-      const oldName = 'OKFarium_'+previous[0]+'.'+previous[1]+'.'+(previous[2]-1)+'_x64-online-setup.exe';
+    if (baseline) {
+      const oldName = 'OKFarium_'+baseline+'_x64-online-setup.exe';
       const oldFile = join(artifacts,oldName);
       await verifyChecksum(oldFile,oldName);
       const oldDir = join(scratch,'windows-prior');
@@ -94,13 +94,13 @@ async function windowsPayload(id, file) {
       const oldEntries = (await readdir(oldDir,{recursive:true,withFileTypes:true}))
         .filter(e=>e.isFile()).map(e=>join(e.parentPath,e.name));
       // The eight-to-nine migration transition is specific to the last release with the eight-root cap.
-      if (previous[0] === 0 && previous[1] === 1 && previous[2] === 8) {
+      if (version === '0.1.8') {
         run(process.execPath,['tests/library-upgrade-desktop.mjs',one(oldEntries,'okfarium-desktop.exe'),app],{timeout:300000});
       } else {
         run(process.execPath,['tests/desktop-bundle-persistence.mjs',app,one(oldEntries,'okfarium-desktop.exe')],{timeout:300000});
       }
     }
-    return 'Extracted Desktop and CLI/MCP passed, including the 6,000-concept Full Graph, Group map and previous-patch payload compatibility. Setup was not run.';
+    return 'Extracted Desktop and CLI/MCP passed, including the 6,000-concept Full Graph, Group map and previous-version payload compatibility. Setup was not run.';
   }
   return 'Extracted payload passed Desktop and CLI/MCP checks. Setup was not run.';
 }
@@ -124,8 +124,7 @@ async function ubuntuLifecycle(file) {
       'rust-dependency-notices.txt','LICENSE.txt','NOTICE.txt','SOURCE-PROVENANCE.md','.desktop'])
       assert.ok(entries.includes(entry),'Missing DEB content: '+entry);
     const before = inside('sh','-ec','sha256sum /tmp/okf-qa/bench-notes/index.md /tmp/okf-qa/bench-notes/concepts/*.md');
-    const previous = version.split('.').map(Number);
-    const prior = previous[2] > 0 ? join(artifacts,'OKFarium_'+previous[0]+'.'+previous[1]+'.'+(previous[2]-1)+'_amd64.deb') : '';
+    const prior = baseline ? join(artifacts,'OKFarium_'+baseline+'_amd64.deb') : '';
     let registry = null;
     if (prior) {
       try { await stat(prior); registry = ''; } catch(err) { if (err.code !== 'ENOENT') throw err; }

@@ -4,7 +4,6 @@ import {createReadStream} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 
 export const cases = [
-  { id: 'OKF-REL-WIN-01', artifact: 'windows-offline', network: 'off', webview: 'absent' },
   { id: 'OKF-REL-WIN-02', artifact: 'windows-small', network: 'off', webview: 'present' },
   { id: 'OKF-REL-WIN-03', artifact: 'windows-small', network: 'on', webview: 'absent' },
   { id: 'OKF-REL-WIN-04', artifact: 'windows-small', lifecycle: 'upgrade' }

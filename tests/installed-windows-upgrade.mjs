@@ -68,7 +68,7 @@ await writeFile(registry,baseline);
 await rename(join(root,'Fixture-7'),join(root,'offline-root'));
 // v0.1.9 introduces an explicit sidecar guard. Test the updater's /UPDATE mode
 // with a genuinely connected stdio MCP host, then close the host normally.
-if (newTag==='v0.1.9') {
+if (newTag==='v0.1.9' || newTag==='v0.2.0') {
  const binary=join(appDir,'okfarium.exe'), desktop=join(appDir,'okfarium-desktop.exe');
  const before=[await sha(binary),await sha(desktop)];
  const client=new Client({name:'installed-upgrade-qa',version:'1.0.0'});

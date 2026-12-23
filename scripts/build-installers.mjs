@@ -15,10 +15,9 @@ const out = resolve('dist/installers');
 const stage = join(here, 'binaries');
 const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^TAURI_.*(?:KEY|PASS|PASSWORD)/i.test(name))), CARGO_TARGET_DIR: target };
 const offline = process.argv.includes('--offline') ? ['--offline'] : [];
-const onlineWebview = process.argv.includes('--online-webview');
-if (onlineWebview && process.platform !== 'win32') throw Error('--online-webview is Windows-only.');
-// "Offline" above controls Cargo. Windows runtime provisioning is a separate choice.
-const webviewConfig = onlineWebview ? ['--config', 'installer-windows-online.conf.json'] : [];
+// --offline controls Cargo only. Older callers may still pass --online-webview.
+const onlineWebview = process.platform === 'win32';
+if (!onlineWebview && process.argv.includes('--online-webview')) throw Error('--online-webview is Windows-only.');
 const run = (program, args, cwd = process.cwd(), runEnv = env) => {
   const result = spawnSync(program, args, { cwd, env: runEnv, stdio: 'inherit' });
   if (result.error) throw result.error;
@@ -62,7 +61,7 @@ await writeFile(join(stage, 'rust-dependency-notices.txt'), [...unique].sort().m
 const cli = process.env.OKFARIUM_TAURI_CLI;
 run(cli ? process.execPath : 'cargo', [...(cli ? [resolve(cli)] : ['tauri']), 'build', '--ci', '--no-sign', '--target', host.triple, '--bundles', host.bundle,
   '--config', 'installer.conf.json', '--config', 'installer-' + host.config + '.conf.json',
-  ...webviewConfig, '--', '--locked', ...offline], here);
+  '--', '--locked', ...offline], here);
 const built = join(release, 'bundle', host.bundle);
 const { productName, version } = JSON.parse(await readFile(join(here, 'tauri.conf.json'), 'utf8'));
 const prefix = (productName + '_' + version + '_').toLowerCase();
@@ -70,7 +69,7 @@ const files = (await readdir(built)).filter(f => extname(f) === host.ext && f.to
 if (files.length !== 1) throw Error('Expected exactly one installer in ' + built);
 await mkdir(out, { recursive: true });
 const fileName = onlineWebview ? files[0].replace(/-setup\.exe$/i, '-online-setup.exe') : files[0];
-if (onlineWebview && fileName === files[0]) throw Error('Unexpected NSIS filename; refusing to overwrite the offline installer.');
+if (onlineWebview && fileName === files[0]) throw Error('Unexpected NSIS filename.');
 const output = join(out, fileName);
 await copyFile(join(built, files[0]), output);
 const hash = createHash('sha256');

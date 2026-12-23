@@ -4,11 +4,9 @@ Both installers contain OKF-arium Desktop and the native CLI/stdio MCP executabl
 
 ## Windows x64
 
-Choose one setup file, then open OKFarium from Start:
-- **Most users:** `OKFarium_0.1.6_x64-online-setup.exe` (about 6 MiB) uses the installed Microsoft Edge WebView2 Runtime. If it is missing, setup downloads Microsoft's bootstrapper. Only that fallback needs internet access.
-- **Disconnected machines without WebView2:** `OKFarium_0.1.6_x64-setup.exe` carries the offline Microsoft WebView2 installer, which accounts for most of its roughly 291 MiB download.
+Run `OKFarium_0.2.0_x64-online-setup.exe` and open OKFarium from Start. This is the only Windows setup for v0.2.0. It reuses Microsoft Edge WebView2 when present. If the runtime is missing, Setup needs internet access to download it. You can read local bundles offline after setup.
 
-Both carry the same OKFarium features and versions, CLI, MCP, PDF guide, and examples. The app does not need an internet connection after installation. Both setups default to the current user and use Windows Apps settings for uninstall. Local candidates are unsigned.
+Setup defaults to the current user. Uninstall through Windows Apps settings. Local candidates are unsigned.
 
 The default CLI/MCP path is `%LOCALAPPDATA%\OKFarium\okfarium.exe`. If you selected another installation directory, use that folder instead. The Desktop executable is `okfarium-desktop.exe` in that same directory. For a quick check from PowerShell:
 
@@ -20,7 +18,7 @@ For MCP use the console executable with separate arguments **mcp** and **--saved
 
 ### Clean Windows release check
 
-On a disposable VM, record baseline WebView2 availability, test the offline setup as a standard user, and select the fictional Bench Notes bundle stored outside the install and app-data directories. Run the CLI and the named MCP clients from the actual installed binary, not a source checkout. Then close Desktop while keeping an installed MCP instance connected. Observe reinstall and uninstall behavior with that process active, then close the client and verify a clean finish. Confirm the Start shortcut and both installed executables are removed and the external bundle hashes still match. Check the optional app-data deletion separately with a disposable cache. This lifecycle is not covered by the extracted-payload smoke test.
+On a disposable VM, record baseline WebView2 availability, test the online setup as a standard user, and select the fictional Bench Notes bundle stored outside the install and app-data directories. Run the CLI and the named MCP clients from the actual installed binary, not a source checkout. Then close Desktop while keeping an installed MCP instance connected. Observe reinstall and uninstall behavior with that process active, then close the client and verify a clean finish. Confirm the Start shortcut and both installed executables are removed and the external bundle hashes still match. Check the optional app-data deletion separately with a disposable cache. This lifecycle is not covered by the extracted-payload smoke test.
 
 ## Ubuntu 24.04 x86-64
 
@@ -57,9 +55,9 @@ The generated desktop icons are referenced in the Tauri bundle configuration. Re
 
 ## Rebuild the local candidates
 
-From the repository root run `just setup`, then `just package-installer` (or `node scripts/build-installers.mjs`). Requires Node.js 22+, Rust 1.95.0, Typst 0.14.2, and Tauri CLI 2.11.2 (install with `cargo install tauri-cli --version 2.11.2 --locked` if not present). On Windows use the MSVC toolchain and Visual Studio C++ build tools; the first Tauri build downloads NSIS and the offline WebView2 payload. The [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) list the Linux development libraries. Native build outputs and SHA-256 files are staged in `dist/installers/`. The old Windows portable ZIP workflow remains separate. Passing `--offline` to the Node build script restricts Cargo; it does not make Tauri's first-time platform tool downloads offline.
+From the repository root run `just setup`, then `just package-installer` (or `node scripts/build-installers.mjs`). Requires Node.js 22+, Rust 1.95.0, Typst 0.14.2, and Tauri CLI 2.11.2 (install with `cargo install tauri-cli --version 2.11.2 --locked` if not present). On Windows use the MSVC toolchain and Visual Studio C++ build tools; the first Tauri build may download NSIS. The [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) list the Linux development libraries. Native build outputs and SHA-256 files are staged in `dist/installers/`. The old Windows portable ZIP workflow remains separate. Passing `--offline` to the Node build script restricts Cargo; it does not make Tauri's first-time platform tool downloads offline.
 
-On Windows, run `node scripts/build-installers.mjs --online-webview` for the smaller setup. Add `--offline` if the Cargo dependencies are already cached; that flag does not control how the resulting installer provisions WebView2. The small installer is written under a distinct filename so it does not replace the offline installer.
+The default Windows build produces the online setup. The previous `--online-webview` flag remains accepted.
 
 The Ubuntu desktop build can also run in an isolated builder, leaving the headless container recipe unchanged:
 

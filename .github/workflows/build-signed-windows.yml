@@ -6,7 +6,7 @@ on:
       baseline:
         description: Previous published tag
         required: true
-        default: v0.1.8
+        default: v0.1.9
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
           if ($exe.Count -ne 1) { throw 'Expected one Typst executable' }
           $exe[0].DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           (Resolve-Path .tmp/okfarium-updater-tool/node_modules/@tauri-apps/cli/tauri.js).Path | ForEach-Object { "OKFARIUM_TAURI_CLI=$_" } | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Test source and build both standard installers
+      - name: Test source and build online Windows setup
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -52,8 +52,6 @@ jobs:
           cargo test --locked --manifest-path native/Cargo.toml
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node scripts/build-installers.mjs --online-webview
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-installers.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -88,8 +86,6 @@ jobs:
             dist/installers/OKFarium_*_x64-online-setup.exe
             dist/installers/OKFarium_*_x64-online-setup.exe.sha256
             dist/installers/OKFarium_*_x64-online-setup.exe.sig
-            dist/installers/OKFarium_*_x64-setup.exe
-            dist/installers/OKFarium_*_x64-setup.exe.sha256
             dist/installers/latest.json
           if-no-files-found: error
           retention-days: 7

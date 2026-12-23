@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {cases, sha, verifyChecksum, verifyScenarioMap, verifyWindowsReceipt} from '../scripts/release-contract.mjs';
 
-const [offline, reuse, download, upgrade] = cases;
+const [reuse, download, upgrade] = cases;
 const hash = 'a'.repeat(64);
 const other = 'b'.repeat(64);
 const version = '0.1.5';
@@ -28,9 +28,9 @@ test('reuse cannot qualify as download, and wrong WebView2 or artifact blocks an
   assert.throws(()=>verifyWindowsReceipt(receipt(reuse),download,hash,version),/another release scenario/);
   const mislabeled = {...receipt(reuse),caseId:download.id,networkDuringSetup:'on'};
   assert.throws(()=>verifyWindowsReceipt(mislabeled,download,hash,version),/starting WebView2/);
-  assert.throws(()=>verifyWindowsReceipt(receipt(offline),offline,other,version),/different installer/);
-  const absent = {...receipt(offline),webviewBefore:{machine:null,user:'142.1.0.0'}};
-  assert.throws(()=>verifyWindowsReceipt(absent,offline,hash,version),/starting WebView2/);
+  assert.throws(()=>verifyWindowsReceipt(receipt(download),download,other,version),/different installer/);
+  const absent = {...receipt(download),webviewBefore:{machine:null,user:'142.1.0.0'}};
+  assert.throws(()=>verifyWindowsReceipt(absent,download,hash,version),/starting WebView2/);
   assert.throws(()=>verifyWindowsReceipt({...receipt(download),webviewAfter:{machine:null}},download,hash,version),/both WebView2/);
 });
 
@@ -64,3 +64,9 @@ test('filename and actual bytes must match a release checksum', async () => {
   } finally {await rm(tmp,{recursive:true,force:true});}
 });
 
+
+test('Windows builds and release evidence use only download-on-demand WebView2', async () => {
+  const config = JSON.parse(await readFile(new URL('../desktop/src-tauri/installer-windows.conf.json',import.meta.url),'utf8'));
+  assert.equal(config.bundle.windows.webviewInstallMode.type,'downloadBootstrapper');
+  assert.deepEqual([...new Set(cases.map(c=>c.artifact))],['windows-small']);
+});

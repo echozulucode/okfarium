@@ -1,12 +1,12 @@
 # Verify release installers
 
-Run `just verify-release` on Windows x64 with Node, the project dependencies, 7-Zip and Podman. No installer runs on the Windows host. The command checks the exact versioned files and SHA-256 receipts under `dist/installers`, exercises both extracted Windows payloads (including the dense Full Graph and Group map from the small installer), and runs the Ubuntu DEB in an offline disposable container if the QA image is present. It writes a JSON report to `dist/release-qa/report.json`. Exit 0 means the **installer gate only** passed; 1 means a check failed; 2 means one or more required checks could not run. The command does not sign, tag, push or publish.
+Run `just verify-release` on Windows x64 with Node, the project dependencies, 7-Zip and Podman. No installer runs on the Windows host. The command checks the exact versioned files and SHA-256 receipts under `dist/installers`, exercises the extracted Windows payload (including the dense Full Graph and Group map from the small installer), and runs the Ubuntu DEB in an offline disposable container if the QA image is present. It writes a JSON report to `dist/release-qa/report.json`. Exit 0 means the **installer gate only** passed; 1 means a check failed; 2 means one or more required checks could not run. The command does not sign, tag, push or publish.
 
 For custom options, run `node scripts/verify-release.mjs` directly with `--artifacts <dir>`, `--receipts <dir>`, `--report <file>`, `--seven-zip <exe>`, `--runtime docker|podman` and `--ubuntu-image <local-image>`. With Podman, absolute or drive-letter paths work from PowerShell. The default Ubuntu QA image is `localhost/okfarium-ubuntu-installer-qa:local`. To build it locally:
 
     podman build -t localhost/okfarium-ubuntu-installer-qa:local -f container/Dockerfile.qa-ubuntu .
 
-The image build can download Ubuntu packages, but verification uses the local image with networking disabled. The previous patch DEB, if present in the artifact directory with its checksum, is the upgrade baseline. The automated Ubuntu upgrade check seeds the saved list and checks its bytes, starts the Desktop window and exercises the real installed CLI and stdio MCP. It does not automate GTK's folder picker.
+The image build can download Ubuntu packages, but verification uses the local image with networking disabled. The previous release DEB (0.1.9 for 0.2.0), if present in the artifact directory with its checksum, is the upgrade baseline. The automated Ubuntu upgrade check seeds the saved list and checks its bytes, starts the Desktop window and exercises the real installed CLI and stdio MCP. It does not automate GTK's folder picker.
 
 ## Windows Setup receipts
 
@@ -14,7 +14,6 @@ Run each row on a reset, supported x64 VM under a standard account. Do not remov
 
 | Scenario ID | Installer | Starting WebView2 | Setup networking |
 | --- | --- | --- | --- |
-| OKF-REL-WIN-01 | Full offline setup | Absent | Off |
 | OKF-REL-WIN-02 | Small setup | Present | Off |
 | OKF-REL-WIN-03 | Small setup | Absent | On; disconnect before opening the bundle |
 | OKF-REL-WIN-04 | Small setup over the previous version | No special prerequisite | Record actual condition |
@@ -30,7 +29,7 @@ As a supplemental compatibility check, extract the current and previous Desktop 
 Write one JSON receipt per scenario into `dist/release-qa/<scenario-id>.json`. The following field list uses placeholders; populate it from observed evidence, never from expectations.
 
 - Common: `schema: "okfarium-windows-qa/1"`, `caseId`, `artifactSha256`, `recordedUtc` (ISO UTC), `platform: "Windows x64"`, `osBuild`, `environment: "disposable-vm"`, `account: "standard-user"`, `setupExitCode`, `startedFromMenu`, `openedFictionalBundle`, `installedDesktopVersion`, `installedCliVersion`, `installedCliMcpSmokePassed`.
-- WIN-01/02/03: `networkDuringSetup` ("on" or "off"), `webviewBefore` and `webviewAfter` (each an object with `machine` and `user` version strings or null), plus `openedAfterDisconnect` for WIN-03.
+- WIN-02/03: `networkDuringSetup` ("on" or "off"), `webviewBefore` and `webviewAfter` (each an object with `machine` and `user` version strings or null), plus `openedAfterDisconnect` for WIN-03.
 - WIN-04: `previousDesktopVersion`, `addedWithRealPickerBeforeUpgrade`, `restoredWithoutAdding`, `uninstallExitCode`, `installedBinariesRemoved`, `savedListHashes` (three hashes, in checkpoint order), `externalBundleHashes` (four hashes, in checkpoint order).
 
 Keep receipts and logs as QA artifacts, not tracked source. Receipts are operator attestations checked for correct IDs, artifact hashes and outcomes, not cryptographic proof of guest execution. See [Microsoft WebView2 detection](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#detect-if-a-webview2-runtime-is-already-installed) and the [current release review](initial-release-review.md).
@@ -48,4 +47,4 @@ The automated small-installer check compares exact v0.1.7 and v0.1.8 Desktop pay
 
 ### Hosted regression for actual Windows Setup
 
-The manually dispatched [Verify Windows installer upgrade](../.github/workflows/verify-windows-upgrade.yml) workflow downloads the exact previous and candidate online Setup files and verifies their SHA-256 sidecars. Use release tags (e.g. v0.1.7 and v0.1.8). It installs both in the same isolated GitHub-hosted Windows VM directory, verifies the installed CLI and real stdio MCP, checks installed Desktop and CLI executable versions and exact hashes, preserves a seeded registry including an unavailable source, and uninstalls. Graphical expanded-registry behavior is verified separately on the exact extracted payloads; a hosted Windows runner could not expose the WebView endpoint. The workflow must not be run against a self-hosted or personal machine. This is silent Setup with seeded registrations and a hosted account; it does not fulfill the four manual scenario attestations that require a standard user, real picker, and controlled WebView2/network state.
+The manually dispatched [Verify Windows installer upgrade](../.github/workflows/verify-windows-upgrade.yml) workflow downloads the exact previous and candidate online Setup files and verifies their SHA-256 sidecars. Use release tags (e.g. v0.1.7 and v0.1.8). It installs both in the same isolated GitHub-hosted Windows VM directory, verifies the installed CLI and real stdio MCP, checks installed Desktop and CLI executable versions and exact hashes, preserves a seeded registry including an unavailable source, and uninstalls. Graphical expanded-registry behavior is verified separately on the exact extracted payloads; a hosted Windows runner could not expose the WebView endpoint. The workflow must not be run against a self-hosted or personal machine. This is silent Setup with seeded registrations and a hosted account; it does not fulfill the three manual scenario attestations that require a standard user, real picker, and controlled WebView2/network state.
