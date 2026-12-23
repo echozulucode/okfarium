@@ -39,6 +39,9 @@ const g=JSON.parse(execFileSync(join(appDir,consoleBinary),['graph',demo],{cwd:h
 const nav=join(home,'Navigation Notes');await mkdir(nav);await writeFile(join(nav,'index.md'),'# Navigation Notes\n\nAnimation is covered in another workshop.\n');
 const motion=join(home,'motion');await mkdir(motion);await writeFile(join(motion,'index.md'),'# Animation\n\nCreate a motion clip.\n');
 if(!candidate){
+ // A nested marker used to block startup with a folder replacement prompt.
+ await mkdir(join(nav,'nested'));
+ await writeFile(join(nav,'nested','index.md'),'---\nokf_version: "0.3"\n---\n# Nested example\n');
  await writeFile(join(nav,'unreadable.md'),Buffer.from([255]));
  const refused=join(home,'empty');
  await mkdir(refused);

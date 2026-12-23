@@ -142,3 +142,9 @@ Feature: Local bundle library
     Then it takes precedence over nested bundles
     And discovery skips links, hidden folders and dependencies
     And an incomplete search reports its limit
+
+  Scenario: Restore a saved folder without migration prompts
+    Given a saved folder has its own index and a nested marked bundle
+    When Desktop starts
+    Then the saved folder opens without asking about replacements
+    And its registration and sharing settings remain unchanged

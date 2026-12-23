@@ -25,67 +25,39 @@ fn picked_path(file: tauri_plugin_dialog::FilePath) -> Result<PathBuf, String> {
     file.into_path().map_err(|e| e.to_string())
 }
 
+// Only a user-initiated Add may request a choice. Startup has no dialog handle.
 fn open_folder(
-    app: &tauri::AppHandle,
     path: &std::path::Path,
-    saved: bool,
+    picker: Option<&tauri::AppHandle>,
 ) -> Result<Option<catalog::Repo>, String> {
     use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
     let discovery = okfarium_core::discovery::discover(path)?;
-    let mut selection = None;
-    if saved || (!discovery.top_index && discovery.marked.len() != 1) {
-        for candidate in discovery.marked.iter().chain(&discovery.possible) {
-            let action = if saved {
-                "Replace the saved folder with"
-            } else {
-                "Open"
-            };
-            let question = format!(
-                "{action} {candidate}?\n\nSelected folder: {}\nChoose No to skip this candidate or Cancel to stop choosing.",
-                path.display()
-            );
+    if let Some(app) = picker
+        && !discovery.top_index
+        && discovery.marked.len() > 1
+    {
+        for candidate in &discovery.marked {
             match app
                 .dialog()
-                .message(question)
+                .message(format!("Open {candidate}? Choose No for the next bundle."))
                 .title("Choose a bundle")
                 .buttons(MessageDialogButtons::YesNoCancel)
                 .blocking_show_with_result()
             {
                 MessageDialogResult::Yes => {
-                    selection = Some((
-                        discovery.choose(candidate)?,
-                        Some(format!("Opened bundle in {candidate}.")),
-                    ));
-                    break;
+                    let mut repo = catalog::scan(&discovery.choose(candidate)?)?;
+                    repo.notice = Some(format!("Opened bundle in {candidate}."));
+                    return Ok(Some(repo));
                 }
                 MessageDialogResult::No => (),
-                _ if saved => break,
                 _ => return Ok(None),
             }
         }
-    }
-    let (root, notice) = if let Some(choice) = selection {
-        choice
-    } else if saved {
-        (
-            discovery.root.clone(),
-            discovery
-                .automatic()
-                .ok()
-                .and_then(|(r, n)| if r == discovery.root { n } else { None }),
-        )
-    } else if discovery.marked.len() > 1 && !discovery.top_index {
         return Ok(None);
-    } else {
-        discovery.automatic()?
-    };
+    }
+    let (root, notice) = discovery.automatic()?;
     let mut repo = catalog::scan(&root)?;
     repo.notice = notice;
-    if saved && root != discovery.root {
-        app.state::<BundleProfile>()
-            .registry()?
-            .replace(path, &root)?;
-    }
     Ok(Some(repo))
 }
 
@@ -102,7 +74,7 @@ async fn add_repo(app: tauri::AppHandle) -> Result<Option<RepoInfo>, String> {
     let root = picked_path(file)?;
     let _ = app.emit_to("main", "bundle-indexing", ());
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(repo) = open_folder(&app, &root, false)? else {
+        let Some(repo) = open_folder(&root, Some(&app))? else {
             return Ok(None);
         };
         let canonical = repo.root().to_owned();
@@ -452,9 +424,8 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
             return Ok(report.clone());
         }
         let mut report = RestoreReport::default();
-        // The native dialog plugin is available now, including for --open-bundle.
         for path in startup_folders() {
-            match open_folder(&app, &path, false) {
+            match open_folder(&path, None) {
                 Ok(Some(repo)) => {
                     state.lock().map_err(|e| e.to_string())?.insert(repo)?;
                 }
@@ -467,9 +438,9 @@ async fn restore_saved_bundles(app: tauri::AppHandle) -> Result<RestoreReport, S
         match profile.registry().and_then(Registry::roots) {
             Ok(roots) => {
                 for root in roots {
-                    match open_folder(&app, &root, true) {
-                        Ok(None) => continue,
-                        Ok(Some(repo)) => {
+                    // Restore exactly what was saved, without discovery or registry edits.
+                    match catalog::scan(&root) {
+                        Ok(repo) => {
                             let info = state.lock().map_err(|e| e.to_string())?.insert(repo)?;
                             let _ = app.emit_to(
                                 "main",
