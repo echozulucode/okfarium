@@ -51,7 +51,11 @@ build:
 build-offline:
     npm run build:desktop -- --offline
 
-# Open the already-built app without loading a bundle.
+# Build the debug app and launch Desktop with your saved library.
+[windows]
+dev: build run
+
+# Launch the existing debug build with your saved library.
 [windows]
 run:
     & ./desktop/src-tauri/target/debug/okfarium-desktop.exe

@@ -77,12 +77,13 @@ On Windows, use PowerShell 7, [just](https://just.systems/), a Rust MSVC toolcha
 
 ```powershell
 just setup
+just dev
 just check
 just demo
 just package-windows-local
 ```
 
-Use `just build-offline` for a build with cached Cargo dependencies, then `just run` for an empty Desktop library. The standalone console can also be built via `just build-native` or `cargo build --locked --manifest-path native/Cargo.toml`. `just build-tools` and `just check-package` support the previous JavaScript baseline for regression checks; they do not produce the native release. The local native ZIP and checksum are written to `dist/releases/`.
+Run `just setup` once after cloning. Use `just dev` to rebuild the reader assets, native CLI/MCP and debug Desktop app, then open Desktop with your saved library. Run it again after making changes. Use `just run` to launch the existing debug build or `just build-offline` to build using cached Cargo dependencies. The standalone console can also be built via `just build-native` or `cargo build --locked --manifest-path native/Cargo.toml`. `just build-tools` and `just check-package` support the previous JavaScript baseline for regression checks; they do not produce the native release. The local native ZIP and checksum are written to `dist/releases/`.
 
 CLI validation and graph accept a bundle folder or snapshot JSON with `files` and `asOf`. Exit code 0 is a structural pass, 1 means failed structural checks or unsupported version (best-effort output), and 2 means the operation could not run. Advisory-only findings do not change the exit code. An incomplete capture exits 1 with no conformance verdict. Readable pages remain available. Desktop lists skipped files and reasons. Search and read receipts show the total and first 100 omissions. A refresh can improve or replace an incomplete index. If it would degrade a complete index, the old generation stays active and the refresh reports the omissions. A supplied snapshot does not establish filesystem completeness. An explicitly selected folder may omit the bundle index; the index-less default is OKF 0.3, not an inferred declaration. Reports and graphs may contain titles, local relative paths, and excerpts; keep exports of private bundles private.
 
