@@ -72,3 +72,5 @@ These are choices, not gaps:
 - A judgment about whether content is true
 
 Repository discovery and inexpensive assistant listing are implemented (OKF-I018 and OKF-I014).
+
+Live Desktop sharing is available through **mcp --saved**. Explicit configurations keep their own folder limits (OKF-I019).

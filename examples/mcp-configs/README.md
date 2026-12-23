@@ -1,5 +1,9 @@
 # Connect an assistant to OKFarium
 
+All examples start with **mcp --saved**. This grants access to the live Desktop library for the same user, subject to each folder’s **Available to assistants** switch. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. An assistant may send results to its model provider. Forgetting or disabling a bundle prevents further reads through this mode, including earlier graph resource links. It cannot retract content already delivered.
+
+To restrict one assistant, replace **"--saved"** in its example with **"--bundle", "/absolute/path/to/approved-bundle"**. Use the **args** array for Claude Desktop and Antigravity, or the **command** array for both OpenCode versions. For Claude Code use the alternative registration in the text example. Repeat the flag and path for up to eight approved folders. This fixed configuration is independent of Desktop sharing settings. Choose one mode per connection.
+
 Start with a fictional or otherwise approved OKF bundle. The paths in these examples are placeholders, not installed data. In Windows JSON, replace the sample executable path with your full installed path (usually `%LOCALAPPDATA%\OKFarium\okfarium.exe`, with the variable already resolved). Forward slashes work in Windows JSON; otherwise double every backslash. On Ubuntu the desktop package installs `/usr/bin/okfarium`. For containers use the actual in-container path; the stock headless image uses `/usr/local/bin/okfarium`. Do not use the Desktop executable as the MCP command.
 
 | Client | Which example to use | Where it goes |
@@ -10,7 +14,9 @@ Start with a fictional or otherwise approved OKF bundle. The paths in these exam
 | OpenCode 2.x | `opencode-v2.*.example.json` | Merge into workspace `opencode.json` or `opencode.jsonc`, under `mcp.servers`. Check `opencode mcp list`; if startup is cold, rerun after a few seconds. |
 | OpenCode 1.x | `opencode-v1.*.example.json` | Merge under `mcp` directly, not `mcp.servers`. Check `opencode mcp list`. |
 
-Choose the example for the OS **where the assistant runs** and merge only the OKFarium entry; keep your other settings. Each argument is a separate value: `mcp`, `--bundle`, then the absolute bundle directory. The assistant launches a local stdio process; no hosted OKFarium service or port is needed. Desktop bundle selection and assistant configuration are separate.
+Choose the example for the OS **where the assistant runs** and merge only the OKFarium entry; keep your other settings. Pass each argument separately. Desktop and the server must share the same profile and filesystem for **--saved**. In an isolated container use **--bundle** for mounted folders.
+
+Use **list_bundles** to obtain current IDs. Saved mode returns 50 entries by default. Follow **pagination.nextOffset** with **offset** and an optional **limit** of 1–100. An empty library has status **empty**. If settings are unreadable the status is **unavailable** and no folders are shared. A missing or ambiguous folder has its own error. IDs follow the registered folder across reordering. A move to a new folder gives it a new ID.
 
 ## Smoke test
 
@@ -28,14 +34,14 @@ To bypass the persistent index, set `OKFARIUM_NO_INDEX` to the string `1` in the
 
 References: [Claude Code](https://code.claude.com/docs/en/mcp), [Claude Desktop configuration](https://py.sdk.modelcontextprotocol.io/get-started/real-host/), [Antigravity](https://antigravity.google/docs/mcp/?tab=ide), [OpenCode 2.x](https://opencode.ai/docs/mcp-servers/), [OpenCode 1.x](https://opencode.ai/v1/docs/mcp-servers/).
 
-A configured repository may contain one marked bundle. Check the relative selection notice in **list_bundles**. For multiple matches configure each desired subfolder explicitly. Listing checks markers and cached titles without capturing all pages. Before a no-index session reads pages, only the folder label and discovery status are available.
+A configured repository may contain one marked bundle. Check the relative selection notice in **list_bundles**. For multiple matches configure each desired subfolder explicitly. Listing checks markers and cached titles without capturing all pages. Saved mode also checks the root title. A no-index server using the saved library keeps at most four recent captures. Recheck the snapshot when paging after other bundles have been opened.
 
 ### Maintenance review
 
 Call **maintenance_issues** with the ID returned by **list_bundles**.
 
 ~~~json
-{"bundle":"bundle-1","offset":0,"limit":100}
+{"bundle":"ID-FROM-LIST","offset":0,"limit":100}
 ~~~
 
 Follow **pagination.nextOffset** until null. When **snapshot.generation** is present, pass it as **generation** on subsequent calls. Otherwise keep the same stdio session. Check **snapshot.captureDigest** and **asOf** across pages. Merge **files** by relative path and append its entries, since a file can span pages. The total counts both review findings and capture omissions. No tool applies the suggested repairs.

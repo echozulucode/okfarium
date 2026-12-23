@@ -16,7 +16,7 @@ The default CLI/MCP path is `%LOCALAPPDATA%\OKFarium\okfarium.exe`. If you selec
     & $okf --version
     & $okf validate 'C:\path\to\bundle'
 
-For MCP use that executable's full path as the command, with separate arguments `mcp`, `--bundle`, and the full path to your bundle.
+For MCP use the console executable with separate arguments **mcp** and **--saved**. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. For a restricted client use **mcp --bundle** followed by an absolute folder path instead.
 
 ### Clean Windows release check
 
@@ -33,7 +33,7 @@ APT resolves the system libraries such as WebKitGTK 4.1 and GTK 3. On an air-gap
     okfarium --version
     okfarium validate /absolute/path/to/bundle
 
-For OpenCode 2.x set the MCP command array to `["/usr/bin/okfarium", "mcp", "--bundle", "/absolute/path/to/bundle"]` in the existing local server config. The native package is managed by dpkg; use `sudo apt remove ok-farium` to uninstall (this does not remove the user's knowledge files or local cache). Ubuntu 22.04 headless source builds are a separate path; the desktop DEB is built for and tested against Ubuntu 24.04 only.
+For OpenCode 2.x set the MCP command array to `["/usr/bin/okfarium", "mcp", "--saved"]` in the existing local server config. The native package is managed by dpkg; use `sudo apt remove ok-farium` to uninstall (this does not remove the user's knowledge files or local cache). Ubuntu 22.04 headless source builds are a separate path; the desktop DEB is built for and tested against Ubuntu 24.04 only.
 
 ## Find the version, preferences and help
 
@@ -45,7 +45,7 @@ Select the information icon at the top right to open **About & Setup**. It shows
 
 Starting with Desktop 0.1.3, **Add bundle** remembers the selected folder for this user. The app restores saved folders at startup. For Windows upgrades, close Desktop and any MCP client using the installed CLI, choose to install without uninstalling when Setup offers that choice, and leave any option to remove app data unchecked. A folder on a disconnected drive stays saved and is marked unavailable; reconnect the drive and restart, or use **Forget** to remove the entry without touching its files. Folders passed with `--open-bundle` are session-only. Add folders once again after upgrading from 0.1.2 or earlier, which did not record selections.
 
-Only folder paths are stored in a per-user `bundles.json` separate from the shared index and app installation. Leaving the Windows uninstaller’s app-data removal option unchecked preserves them on uninstall. A user can use `OKFARIUM_CONFIG_HOME` with an absolute path to isolate settings for testing. The Desktop list does not change the bundle roots configured in CLI or MCP clients.
+Only folder paths are stored in a per-user `bundles.json` separate from the shared index and app installation. Leaving the Windows uninstaller’s app-data removal option unchecked preserves them on uninstall. A user can use `OKFARIUM_CONFIG_HOME` with an absolute path to isolate settings for testing. The live **--saved** mode reads this list and the separate **assistant-access.json** sharing preferences on every request. Both programs use the **com.echozed.okfarium** directory under Local AppData on Windows or the user configuration directory on Linux. Set **OKFARIUM_CONFIG_HOME** identically for both if you override it. Desktop alone writes these settings. Keep both files when migrating the profile. Earlier apps can read the unchanged version 1 list but cannot manage the switches. Clients configured with **--bundle** ignore both files.
 
 ## Regenerate app icons
 

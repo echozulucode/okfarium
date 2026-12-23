@@ -5,3 +5,5 @@ A repository with one marked bundle and no top-level index now opens that bundle
 A first incomplete capture opens with an omission notice. Refresh protects a complete saved generation. Startup distinguishes missing folders from refused bundles.
 
 Validation accepts **--offset** and **--limit**. Use **--format maintenance** for all issues, including every omitted file. The **maintenance_issues** MCP tool pages the same data. No-index discovery now returns a folder label before the first content request, with snapshot details available after capture.
+
+Use **mcp --saved** for live Desktop sharing. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. Use **--bundle** for a fixed client-specific list. Existing explicit configurations keep their original IDs.

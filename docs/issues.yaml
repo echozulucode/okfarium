@@ -160,3 +160,11 @@ issues:
     next_action: Retain discovery and scope regression tests.
     history:
       - 2026-12-23: Added bounded discovery and explicit saved-folder choices.
+
+  - id: OKF-I019
+    title: Share the live Desktop library with an explicitly opted-in assistant
+    observed: Each client had to maintain its own fixed list of up to eight folders.
+    expected: Saved mode respects current membership and per-folder access on every call.
+    trace_link: ../features/access_bundles_from_an_assistant.feature
+    status: resolved
+    next_action: Keep live revocation, paging and corrupt-profile tests in both index modes.

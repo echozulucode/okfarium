@@ -65,3 +65,32 @@ Feature: Access bundles from an assistant
     Given the operator turned the shared index off
     When the assistant asks which bundles are available
     Then the bundles are listed without reading their pages
+
+  @OKF-I019
+  Scenario: Share a newly saved folder by default
+    Given an assistant uses saved mode
+    When I add a new folder in Desktop
+    Then its Available to assistants switch is visible and checked
+    And the assistant can read the new bundle without reconnecting
+    And an explicitly restricted client still sees only its configured folders
+
+  @OKF-I019
+  Scenario: Opt into the Desktop library
+    Given the operator selects saved mode and more than eight bundles are shared
+    When an assistant reads each page of the library
+    Then it sees every shared folder with a stable ID and no host path
+    And a missing or refused folder has its own reason
+
+  @OKF-I019
+  Scenario: Honor a sharing change in an open connection
+    Given the assistant has read a bundle and obtained a graph link
+    When Desktop forgets the bundle or turns off Available to assistants
+    Then the next read and the earlier graph link are refused
+    And a newly shared folder can be read without restarting
+    And reordering the list never redirects an ID to another folder
+
+  @OKF-I019
+  Scenario: Fail closed when settings are unavailable
+    When the saved list is empty or damaged
+    Then the server starts and explains its status without changing settings
+    And explicit folder configurations remain independent

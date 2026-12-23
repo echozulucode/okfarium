@@ -19,30 +19,48 @@ use std::{
 };
 
 struct GraphAsset {
+    owner: String,
     uri: String,
     text: String,
     mime: &'static str,
 }
+struct Resolved {
+    root: PathBuf,
+    notice: Option<String>,
+    has_markdown: bool,
+}
 struct Bundle {
     root: PathBuf,
-    resolution: std::sync::OnceLock<(PathBuf, Option<String>)>,
+    resolution: std::sync::OnceLock<Resolved>,
     direct: Mutex<Option<Arc<Input>>>,
 }
 impl Bundle {
-    fn resolved(&self) -> Result<&(PathBuf, Option<String>)> {
+    fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            resolution: Default::default(),
+            direct: Mutex::new(None),
+        }
+    }
+    fn resolved(&self) -> Result<&Resolved> {
         if let Some(r) = self.resolution.get() {
-            okfarium_core::discovery::check_resolved(&r.0)?;
+            okfarium_core::discovery::check_resolved(&r.root)?;
             return Ok(r);
         }
-        let choice = okfarium_core::discovery::discover(&self.root)?.automatic()?;
-        Ok(self.resolution.get_or_init(|| choice))
+        let discovery = okfarium_core::discovery::discover(&self.root)?;
+        let (root, notice) = discovery.automatic()?;
+        Ok(self.resolution.get_or_init(|| Resolved {
+            root,
+            notice,
+            has_markdown: discovery.has_markdown,
+        }))
     }
     fn direct(&self) -> Result<Arc<Input>> {
         let mut cell = self.direct.lock().map_err(|_| "Bundle unavailable.")?;
         if let Some(input) = cell.as_ref() {
             return Ok(Arc::clone(input));
         }
-        let input = Arc::new(Input::capture(&self.resolved()?.0, today())?);
+        let input = Arc::new(Input::capture(&self.resolved()?.root, today())?);
         *cell = Some(Arc::clone(&input));
         Ok(input)
     }
@@ -50,7 +68,9 @@ impl Bundle {
 struct State {
     #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
     cache: Option<okfarium_core::cache_runtime::Cache>,
-    bundles: Vec<(String, Bundle)>,
+    bundles: Vec<(String, Arc<Bundle>)>,
+    saved: bool,
+    recent: Mutex<VecDeque<(String, Arc<Bundle>)>>,
     resources: Mutex<VecDeque<GraphAsset>>,
     next: AtomicU64,
 }
@@ -108,6 +128,89 @@ const TOOLS: [(&str, &str, &[&str], &[&str]); 8] = [
     ),
 ];
 impl Host {
+    // Reauthorize before consulting any cached snapshot, including graph resource links.
+    fn shared(&self) -> Result<Vec<(String, PathBuf)>> {
+        let result = okfarium_core::saved::shared();
+        let allowed = result
+            .as_ref()
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .collect::<std::collections::HashSet<_>>()
+            })
+            .unwrap_or_default();
+        self.0
+            .recent
+            .lock()
+            .map_err(|_| "Bundle unavailable.")?
+            .retain(|(id, _)| allowed.contains(id.as_str()));
+        self.0
+            .resources
+            .lock()
+            .map_err(|_| "Graph cache unavailable.")?
+            .retain(|a| allowed.contains(a.owner.as_str()));
+        result
+    }
+
+    fn saved_bundle(&self, id: &str, root: PathBuf, retain: bool) -> Result<Arc<Bundle>> {
+        let mut recent = self.0.recent.lock().map_err(|_| "Bundle unavailable.")?;
+        let bundle = if let Some(pos) = recent.iter().position(|(key, _)| key == id) {
+            let (_, bundle) = recent.remove(pos).unwrap();
+            recent.push_back((id.to_owned(), bundle.clone()));
+            bundle
+        } else {
+            let bundle = Arc::new(Bundle::new(root));
+            if retain {
+                if recent.len() >= 4 {
+                    recent.pop_front();
+                }
+                recent.push_back((id.to_owned(), bundle.clone()));
+            }
+            bundle
+        };
+        Ok(bundle)
+    }
+
+    fn list_saved(&self, args: &Map<String, Value>) -> Result<CallToolResult> {
+        let number = |key: &str, default: usize| -> Result<usize> {
+            match args.get(key) {
+                None => Ok(default),
+                Some(v) => v
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or_else(|| format!("Invalid {key}.")),
+            }
+        };
+        let offset = number("offset", 0)?;
+        let limit = number("limit", 50)?;
+        if !(1..=100).contains(&limit) {
+            return Err("Use a listing limit of 1-100.".into());
+        }
+        let roots = match self.shared() {
+            Ok(roots) => roots,
+            Err(reason) => {
+                return Ok(CallToolResult::structured(
+                    json!({"status":"unavailable","error":reason,"bundles":[]}),
+                ));
+            }
+        };
+        let total = roots.len();
+        let mut rows = Vec::new();
+        for (id, root) in roots.into_iter().skip(offset).take(limit) {
+            let bundle = self.saved_bundle(&id, root, false)?;
+            let row = self
+                .bundle_status(&id, &bundle)
+                .unwrap_or_else(|error| json!({"id":id,"indexStatus":"unavailable","error":error}));
+            rows.push(row)
+        }
+        let next = offset.saturating_add(limit);
+        Ok(CallToolResult::structured(
+            json!({"status":if total==0{"empty"}else{"ok"},"bundles":rows,
+            "pagination":{"offset":offset,"limit":limit,"total":total,"nextOffset":(next<total).then_some(next)}}),
+        ))
+    }
+
     fn indexed(&self) -> bool {
         #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
         {
@@ -119,11 +222,33 @@ impl Host {
         }
     }
     fn bundle_status(&self, id: &str, bundle: &Bundle) -> Result<Value> {
-        let (root, notice) = bundle.resolved()?;
+        let Resolved {
+            root,
+            notice,
+            has_markdown,
+        } = bundle.resolved()?;
+        if self.0.saved && !has_markdown {
+            return Err("Selected bundle has no eligible Markdown files.".into());
+        }
         let label = root
             .file_name()
             .and_then(|p| p.to_str())
             .unwrap_or("Local bundle");
+        let saved_label = || {
+            if !self.0.saved {
+                return label.to_owned();
+            }
+            okfarium_core::read_bounded(&root.join("index.md"), 512 * 1024)
+                .ok()
+                .map(|content| {
+                    okfarium_core::page_title(&okfarium_core::File {
+                        path: "index.md".into(),
+                        content,
+                    })
+                })
+                .filter(|s| s != "index.md")
+                .unwrap_or_else(|| label.to_owned())
+        };
         #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
         if let Some(cache) = &self.0.cache {
             let store = cache.open(root, false)?;
@@ -143,8 +268,11 @@ impl Host {
                 row["freshness"] = json!("not-verified");
                 return Ok(row);
             }
-            return Ok(json!({"id":id,"label":label,"notice":notice,"indexStatus":"not-indexed"}));
+            return Ok(
+                json!({"id":id,"label":saved_label(),"notice":notice,"indexStatus":"not-indexed"}),
+            );
         }
+        let label = saved_label();
         let cell = bundle.direct.lock().map_err(|_| "Bundle unavailable.")?;
         let Some(input) = cell.as_ref() else {
             return Ok(json!({"id":id,"label":label,"notice":notice,"indexStatus":"disabled"}));
@@ -172,6 +300,15 @@ impl Host {
     }
     fn summarize(&self, name: &str, args: &Map<String, Value>) -> Result<CallToolResult> {
         let (_, _, available, required) = Self::find_tool(name)?;
+        if self.0.saved && name == "list_bundles" {
+            if args
+                .keys()
+                .any(|k| !matches!(k.as_str(), "offset" | "limit"))
+            {
+                return Err("Unknown argument.".into());
+            }
+            return self.list_saved(args);
+        }
         if args.keys().any(|k| !available.contains(&k.as_str())) {
             return Err("Unknown argument.".into());
         }
@@ -211,13 +348,24 @@ impl Host {
                 .transpose()
         };
         let b = string("bundle", 512)?;
-        let bundle = self
-            .0
-            .bundles
-            .iter()
-            .find(|(id, _)| id == b)
-            .map(|(_, item)| item)
-            .ok_or("Unsupported bundle.")?;
+        let bundle = if self.0.saved {
+            let (_, root) = self
+                .shared()?
+                .into_iter()
+                .find(|(id, _)| id == b)
+                .ok_or("Unsupported bundle.")?;
+            self.saved_bundle(b, root, true)?
+        } else {
+            self.0
+                .bundles
+                .iter()
+                .find(|(id, _)| id == b)
+                .map(|(_, item)| item.clone())
+                .ok_or("Unsupported bundle.")?
+        };
+        if self.0.saved {
+            bundle.resolved()?;
+        }
         let graph_format = || {
             if args.contains_key("format") {
                 string("format", 4)
@@ -228,7 +376,7 @@ impl Host {
         #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
         if let Some(cache) = &self.0.cache {
             if name == "index_status" {
-                return Ok(CallToolResult::structured(self.bundle_status(b, bundle)?));
+                return Ok(CallToolResult::structured(self.bundle_status(b, &bundle)?));
             }
             // Check arguments before a malformed request can trigger a cold capture.
             match name {
@@ -266,7 +414,7 @@ impl Host {
                 return Err("Generation must be a lowercase SHA-256 identifier.".into());
             }
             let store = cache
-                .open(&bundle.resolved()?.0, pinned.is_none())?
+                .open(&bundle.resolved()?.root, pinned.is_none())?
                 .ok_or("Index snapshot unavailable.")?;
             if name == "index_refresh" {
                 let v = store.refresh(&today())?;
@@ -299,7 +447,7 @@ impl Host {
                 "graph" => {
                     let mut graph = store.graph(g)?;
                     graph["freshness"] = json!("not-verified");
-                    return self.graph_result(graph, graph_format()?);
+                    return self.graph_result(b, graph, graph_format()?);
                 }
                 _ => return Err("Unknown tool.".into()),
             };
@@ -323,12 +471,12 @@ impl Host {
                 working.limit = num("limit", 1, 1000)?;
                 CallToolResult::structured(inspect(&working).0)
             }
-            "graph" => return self.graph_result(inspect(&input).1, graph_format()?),
+            "graph" => return self.graph_result(b, inspect(&input).1, graph_format()?),
             _ => return Err("Unknown tool.".into()),
         })
     }
 
-    fn graph_result(&self, graph: Value, format: &str) -> Result<CallToolResult> {
+    fn graph_result(&self, owner: &str, graph: Value, format: &str) -> Result<CallToolResult> {
         let (text, mime, name) = match format {
             "json" => (graph.to_string(), "application/json", "OKFarium graph JSON"),
             "html" => (graph_html(&graph)?, "text/html", "OKFarium graph HTML"),
@@ -351,6 +499,7 @@ impl Host {
             cache.pop_front();
         }
         cache.push_back(GraphAsset {
+            owner: owner.to_owned(),
             uri: uri.clone(),
             text,
             mime,
@@ -388,7 +537,18 @@ impl ServerHandler for Host {
                 continue;
             }
             let mut props = Map::new();
+            if self.0.saved && name == "list_bundles" {
+                props.insert("offset".into(), json!({"type":"integer","minimum":0}));
+                props.insert(
+                    "limit".into(),
+                    json!({"type":"integer","minimum":1,"maximum":100}),
+                );
+            }
             for &field in available {
+                if self.0.saved && field == "bundle" {
+                    props.insert("bundle".into(),json!({"type":"string","description":"Use a current ID from list_bundles. Desktop sharing can change during this connection."}));
+                    continue;
+                }
                 if !self.indexed() && field == "generation" {
                     continue;
                 }
@@ -429,6 +589,14 @@ impl ServerHandler for Host {
         r: ReadResourceRequestParams,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<ReadResourceResponse, ErrorData> {
+        let allowed = if self.0.saved {
+            Some(
+                self.shared()
+                    .map_err(|_| ErrorData::invalid_params("Saved library unavailable.", None))?,
+            )
+        } else {
+            None
+        };
         let cache = self
             .0
             .resources
@@ -436,7 +604,12 @@ impl ServerHandler for Host {
             .map_err(|_| ErrorData::internal_error("Graph cache is unavailable", None))?;
         let a = cache
             .iter()
-            .find(|a| a.uri == r.uri)
+            .find(|a| {
+                a.uri == r.uri
+                    && allowed
+                        .as_ref()
+                        .is_none_or(|roots| roots.iter().any(|(id, _)| id == &a.owner))
+            })
             .ok_or_else(|| ErrorData::invalid_params("Unknown or expired graph resource", None))?;
         let body: ResourceContents =
             serde_json::from_value(json!({"uri":a.uri,"mimeType":a.mime,"text":a.text}))
@@ -444,22 +617,22 @@ impl ServerHandler for Host {
         Ok(ReadResourceResult::new(vec![body]).into())
     }
 }
-pub async fn serve(roots: Vec<PathBuf>) -> Result<()> {
+pub async fn serve(roots: Vec<PathBuf>, saved: bool) -> Result<()> {
     let mut bundles = vec![];
     for (i, path) in roots.iter().enumerate() {
         bundles.push((
             format!("bundle-{}", i + 1),
-            Bundle {
-                root: std::path::absolute(path).map_err(|_| "Invalid bundle folder.")?,
-                resolution: Default::default(),
-                direct: Mutex::new(None),
-            },
+            Arc::new(Bundle::new(
+                std::path::absolute(path).map_err(|_| "Invalid bundle folder.")?,
+            )),
         ));
     }
     Host(Arc::new(State {
         #[cfg(all(any(windows, target_os = "linux"), feature = "sqlite-index"))]
         cache: okfarium_core::cache_runtime::Cache::from_env()?,
         bundles,
+        saved,
+        recent: Default::default(),
         resources: Mutex::new(VecDeque::new()),
         next: AtomicU64::new(1),
     }))

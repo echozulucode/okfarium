@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
-import {join,resolve} from 'node:path';
+import {join,resolve,toNamespacedPath} from 'node:path';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {tmpdir} from 'node:os';
 import {copyFile,mkdtemp,mkdir,writeFile,cp,appendFile} from 'node:fs/promises';
 import {spawn,execFileSync} from 'node:child_process';
@@ -41,7 +43,7 @@ if(!candidate){
  const refused=join(home,'empty');
  await mkdir(refused);
  await mkdir(env.OKFARIUM_CONFIG_HOME);
- await writeFile(join(env.OKFARIUM_CONFIG_HOME,'bundles.json'),JSON.stringify({version:1,roots:[refused,join(home,'absent')]}));
+ await writeFile(join(env.OKFARIUM_CONFIG_HOME,'bundles.json'),JSON.stringify({version:1,roots:[toNamespacedPath(nav),refused,join(home,'absent')]}));
 }
 const app=spawn(join(appDir,'okfarium-desktop.exe'),['--open-bundle',candidate?demo:project,'--open-bundle',nav,'--open-bundle',motion],{cwd:home,env,stdio:'ignore',windowsHide:true});
 let browser;
@@ -60,6 +62,29 @@ try{
  if(!candidate){
   await p.getByText('Opened bundle in knowledge.',{exact:true}).waitFor();
   await p.getByText('Folder unavailable',{exact:true}).waitFor();
+  const switches=p.getByRole('checkbox',{name:'Available to assistants'});
+  await switches.first().waitFor();
+  assert.equal(await switches.count(),3,'Session-only bundles do not join the saved library');
+  const sharing=async()=>p.evaluate(()=>window.__TAURI__.core.invoke('assistant_access'));
+  const before=await sharing();
+  const assistant=new Client({name:'desktop-sharing',version:'1'});
+  try{
+   await assistant.connect(new StdioClientTransport({command:join(appDir,consoleBinary),args:['mcp','--saved'],env,stderr:'pipe'}));
+   const list=async()=>(await assistant.callTool({name:'list_bundles',arguments:{}})).structuredContent.bundles;
+   const [shared,...unavailable]=await list();
+   assert.equal(shared.label,'Navigation Notes');
+   assert.ok(unavailable.every(row=>row.indexStatus==='unavailable'));
+   const read=()=>assistant.callTool({name:'read_page',arguments:{bundle:shared.id,path:'index.md'}});
+   assert.equal((await read()).structuredContent.title,shared.label);
+   await switches.first().click();
+   await p.waitForFunction(async()=>Object.values(await window.__TAURI__.core.invoke('assistant_access')).includes(false));
+   assert.ok((await read()).isError);
+   assert.equal((await list()).length,2);
+   await switches.first().click();
+   await p.waitForFunction(async()=>Object.values(await window.__TAURI__.core.invoke('assistant_access')).every(Boolean));
+   assert.equal((await read()).structuredContent.title,shared.label);
+  }finally{await assistant.close()}
+  assert.deepEqual(await sharing(),before);
   await p.getByText(/Bundle refused.*no eligible Markdown/i).waitFor();
   await p.getByText(/Incomplete capture · 1 omitted/).click();
   await p.getByText('unreadable.md · invalid-markdown-encoding',{exact:true}).waitFor();
@@ -183,6 +208,7 @@ try{
   window.invoke=(cmd,...args)=>{
    if(cmd==='load_graph')return Promise.resolve({...graphData,name:'Saved Bench Notes',links:[...graphData.links,{...graphData.links[0],kind:'evidence'}]});
    if(cmd==='add_repo'){
+    if(window.__qaPick==='saved')return orig('list_bundles').then(rows=>rows.find(r=>r.name==='Navigation Notes'));
     if(window.__qaPick==='cancel')return Promise.resolve(null);
     if(window.__qaPick==='error')return Promise.reject('Choose a folder with Markdown pages.');
     return orig(cmd,...args);
@@ -264,6 +290,17 @@ try{
  await p.getByText('Choose a folder with Markdown pages.',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
  await p.getByRole('button',{name:'Library',exact:true}).click();
+ if(!candidate){
+  await p.locator('#bundleFilter').fill('unrelated');
+  await p.getByRole('button',{name:'Bundles panel'}).click();
+  await p.evaluate(()=>window.__qaPick='saved');
+  await add.click();
+  await p.locator('#add:enabled').waitFor();
+  const activeSharing=p.locator('#repos button[aria-pressed=true] + .assistant-sharing input');
+  await activeSharing.waitFor();
+  assert.ok(await activeSharing.isChecked());
+  assert.equal(await p.locator('#bundleFilter').inputValue(),'');
+ }
  const scope = p.locator('#repos button').filter({hasText:'Bench Notes'}).first();
  await scope.click();
  await appendFile(join(demo,'concepts/cold-start.md'),'\n\nCalibration marker from the Desktop refresh test.\n');

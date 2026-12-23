@@ -40,18 +40,22 @@ Extract the Windows x64 ZIP and open `open-demo.cmd`. The package contains **OKF
 
 For byte-preserving graph redirection, use the native executable directly in PowerShell 7.4+ or run the same command in Command Prompt. Windows PowerShell 5.1 redirection writes UTF-16, which the saved-graph importer does not accept.
 
-For MCP, use `tools/okfarium.exe` as the command and `mcp --bundle <folder>` as separate arguments. Set absolute paths in your client. Both CLI and MCP run without opening Desktop. The archive includes `mcp.example.json`.
+For MCP use **mcp --saved** to share the current Desktop library. New and existing saved folders are available by default. Clear **Available to assistants** under a folder in Desktop to exclude it. The app remembers that choice if you add the same folder again. Changes apply to the next call, including reads of graph links. Already delivered content may remain with the assistant or its provider. Desktop can stay closed. Use the full path to the console executable in the client.
 
 ```json
 {
   "mcpServers": {
     "okfarium": {
       "command": "C:/path/to/extracted/tools/okfarium.exe",
-      "args": ["mcp", "--bundle", "C:/path/to/bundle"]
+      "args": ["mcp", "--saved"]
     }
   }
 }
 ```
+
+To restrict a client use **mcp --bundle <folder>** instead. Repeat **--bundle** for up to eight folders. Explicit IDs remain **bundle-1**, **bundle-2** and so on. This mode ignores Desktop settings. Combining modes or leaving both out is an error.
+
+Saved mode uses opaque folder IDs. Call **list_bundles** for current IDs and follow **pagination.nextOffset** (50 by default, limit 1–100). An empty library or unreadable settings are reported without changing the files. Unavailable folders stay listed. See the [client examples](examples/mcp-configs/README.md).
 
 The local MCP exposes list_bundles, search, read_page, validate, maintenance_issues, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
 

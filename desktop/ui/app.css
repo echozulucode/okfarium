@@ -88,3 +88,7 @@
 #updateNotes{white-space:pre-wrap;overflow:auto;max-height:130px;overflow-wrap:anywhere;font:inherit;color:var(--muted);margin:8px 0 0}
 
 .bundle-notice{display:block;padding:4px 8px;color:var(--muted);overflow-wrap:anywhere}
+
+.assistant-sharing{display:flex;align-items:center;gap:6px;padding:0 6px 8px 8px;color:var(--muted);font-size:12px;cursor:pointer}
+#repos button[aria-pressed=true]+.assistant-sharing{color:var(--fg);font-weight:600}
+.assistant-sharing input{accent-color:var(--accent);flex:none;width:15px;height:15px;margin:0;cursor:pointer}

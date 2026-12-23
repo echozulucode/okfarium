@@ -8,7 +8,7 @@ use std::{
 mod graph_cli;
 mod mcp;
 use okfarium_core::VERSION;
-const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|maintenance|explore|graph-json|graph-html] [--offset N] [--limit N] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
+const HELP: &str = "Usage:\n  okfarium search <bundle-folder> <query> [--limit N] [--generation ID]\n  okfarium get <bundle-folder> <exact-path> [--raw] [--generation ID]\n  okfarium validate <folder-or-snapshot.json> [--as-of YYYY-MM-DD] [--format json|report|maintenance|explore|graph-json|graph-html] [--offset N] [--limit N] [--indexed [--generation ID]]\n  okfarium graph <folder-or-snapshot.json> [--format json|html] [--as-of YYYY-MM-DD] [--indexed [--generation ID]]\n  okfarium graph-index --help  (paged graph cache)\n  okfarium index-status <bundle-folder>\n  okfarium index-refresh <bundle-folder>\n  okfarium mcp --saved\n  okfarium mcp --bundle <bundle-folder> [--bundle <another-folder>]\n  Set OKFARIUM_NO_INDEX=1 to use session-only reads without a disk cache.\n";
 fn json(v: &Value) -> Result<String> {
     serde_json::to_string_pretty(v)
         .map(|s| s + "\n")
@@ -39,6 +39,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
     let mut lex = args[1..].iter();
     let mut pos = vec![];
     let mut roots = vec![];
+    let mut saved = false;
     let mut as_of = None;
     let mut format = None;
     let mut limit = None;
@@ -66,6 +67,7 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
                     .ok_or_else(|| format!("Missing value for --{key}."))
             };
             match (cmd, key) {
+                ("mcp", "saved") if inline.is_none() && !saved => saved = true,
                 ("mcp", "bundle") => roots.push(PathBuf::from(take()?)),
                 ("validate" | "graph", "format") if format.is_none() => format = Some(take()?),
                 ("validate" | "graph", "as-of") if as_of.is_none() => {
@@ -101,10 +103,15 @@ async fn run(args: &[String]) -> Result<(u8, String)> {
         }
     }
     if cmd == "mcp" {
-        if !pos.is_empty() || roots.is_empty() || roots.len() > 8 {
-            return Err("Supply 1-8 explicit --bundle roots.".into());
+        let valid = if saved {
+            roots.is_empty()
+        } else {
+            (1..=8).contains(&roots.len())
+        };
+        if !pos.is_empty() || !valid {
+            return Err("Choose either mcp --saved or 1-8 explicit --bundle folders.".into());
         }
-        mcp::serve(roots).await?;
+        mcp::serve(roots, saved).await?;
         return Ok((0, String::new()));
     }
     if pos.len()

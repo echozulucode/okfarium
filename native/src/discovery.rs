@@ -11,6 +11,7 @@ pub struct Discovery {
     pub marked: Vec<String>,
     pub possible: Vec<String>,
     pub top_index: bool,
+    pub has_markdown: bool,
 }
 
 impl Discovery {
@@ -83,6 +84,7 @@ pub fn discover(path: &Path) -> Result<Discovery> {
         marked: vec![],
         possible: vec![],
         top_index: false,
+        has_markdown: false,
     };
     let mut pending = vec![(root, 0)];
     let mut entries = 0;
@@ -96,6 +98,7 @@ pub fn discover(path: &Path) -> Result<Discovery> {
             Ok(meta) if !indirect(&meta) && meta.is_file() => {
                 let top = depth == 0;
                 found.top_index |= top;
+                found.has_markdown = true;
                 if meta.len() <= FILE_BYTES as u64 {
                     if meta.len() > remaining {
                         return Err(LIMIT.into());
@@ -149,6 +152,10 @@ pub fn discover(path: &Path) -> Result<Discovery> {
                 continue;
             }
             if !entry.file_type().map_err(|_| FAILED)?.is_dir() {
+                found.has_markdown |= entry
+                    .path()
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("md"));
                 continue;
             }
             let meta = fs::symlink_metadata(entry.path()).map_err(|_| FAILED)?;

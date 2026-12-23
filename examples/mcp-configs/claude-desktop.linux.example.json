@@ -4,8 +4,7 @@
       "command": "/usr/bin/okfarium",
       "args": [
         "mcp",
-        "--bundle",
-        "/home/YOUR-NAME/knowledge/bench-notes"
+        "--saved"
       ]
     }
   }

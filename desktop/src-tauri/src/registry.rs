@@ -1,20 +1,10 @@
 // Copyright 2026 EchoZed Labs. SPDX-License-Identifier: Apache-2.0
-use serde::{Deserialize, Serialize};
+use okfarium_core::saved::{self, BundleSettings, FILE, MAX_BYTES};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
-
-const MAX_BYTES: u64 = 128 * 1024;
-const FILE: &str = "bundles.json";
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BundleSettings {
-    version: u32,
-    roots: Vec<PathBuf>,
-}
 
 pub struct Registry(PathBuf);
 
@@ -27,26 +17,7 @@ impl Registry {
     }
 
     pub fn roots(&self) -> Result<Vec<PathBuf>, String> {
-        let file = match File::open(self.0.join(FILE)) {
-            Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(format!("Could not read saved bundles: {e}")),
-        };
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| format!("Could not read saved bundles: {e}"))?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err("Saved bundle settings are too large. The file was left unchanged.".into());
-        }
-        let settings: BundleSettings = serde_json::from_slice(&bytes)
-            .map_err(|_| "Saved bundle settings could not be read. The file was left unchanged.")?;
-        if settings.version != 1 || settings.roots.iter().any(|root| !root.is_absolute()) {
-            return Err(
-                "Saved bundle settings are not supported. The file was left unchanged.".into(),
-            );
-        }
-        Ok(settings.roots)
+        saved::roots(&self.0)
     }
 
     pub fn remember(&self, root: &Path) -> Result<(), String> {
@@ -67,6 +38,10 @@ impl Registry {
             if !roots.iter().any(|p| p == old) {
                 return Err("Saved folder changed.".into());
             }
+            // A move to the discovered root must never widen an existing restriction.
+            if !saved::access(&self.0)?.available(old) {
+                self.write_access(new, false)?;
+            }
             roots.retain(|p| p != old);
             if !roots.iter().any(|p| p == new) {
                 roots.push(new.to_owned())
@@ -83,21 +58,66 @@ impl Registry {
         })
     }
 
+    pub fn sharing(&self) -> Result<std::collections::BTreeMap<PathBuf, bool>, String> {
+        let access = saved::access(&self.0)?;
+        Ok(self
+            .roots()?
+            .into_iter()
+            .map(|root| {
+                let enabled = access.available(&root);
+                (root, enabled)
+            })
+            .collect())
+    }
+
+    pub fn set_sharing(&self, root: &Path, enabled: bool) -> Result<(), String> {
+        let _lock = self.lock()?;
+        if !self.roots()?.iter().any(|p| p == root) {
+            return Err("This folder is no longer saved.".into());
+        }
+        self.write_access(root, enabled)
+    }
+
+    fn write_access(&self, root: &Path, enabled: bool) -> Result<(), String> {
+        let mut access = saved::access(&self.0)?;
+        if access.available(root) == enabled {
+            return Ok(());
+        }
+        if enabled {
+            access.overrides.remove(&saved::id(root));
+        } else {
+            access.overrides.insert(saved::id(root), false);
+        }
+        let bytes = serde_json::to_vec_pretty(&access)
+            .map_err(|_| "Could not encode sharing preferences.")?;
+        self.publish(saved::ACCESS, bytes)
+    }
+
+    fn lock(&self) -> Result<File, String> {
+        let save_error = |e| format!("Could not lock bundle settings: {e}");
+        fs::create_dir_all(&self.0).map_err(save_error)?;
+        let lock = writable(&self.0.join("bundles.lock"), false).map_err(save_error)?;
+        lock.lock().map_err(save_error)?;
+        Ok(lock)
+    }
+
     fn edit(
         &self,
         change: impl FnOnce(&mut Vec<PathBuf>) -> Result<bool, String>,
     ) -> Result<(), String> {
-        let save_error = |e| format!("Could not save the bundle list: {e}");
-        fs::create_dir_all(&self.0).map_err(save_error)?;
-        // Serialize edits across app processes. Publish by rename so readers never see a partial file.
-        let lock = writable(&self.0.join("bundles.lock"), false).map_err(save_error)?;
-        lock.lock().map_err(save_error)?;
+        let _lock = self.lock()?;
         let mut roots = self.roots()?;
         if !change(&mut roots)? {
             return Ok(());
         }
         let bytes = serde_json::to_vec_pretty(&BundleSettings { version: 1, roots })
             .map_err(|_| "Could not encode the bundle list. The file was left unchanged.")?;
+        self.publish(FILE, bytes)
+    }
+
+    // Both files use the same writer lock and atomic replacement.
+    fn publish(&self, name: &str, bytes: Vec<u8>) -> Result<(), String> {
+        let save_error = |e| format!("Could not save bundle settings: {e}");
         if bytes.len() as u64 > MAX_BYTES {
             return Err(
                 "The saved bundle list would be too large. The file was left unchanged.".into(),
@@ -113,7 +133,7 @@ impl Registry {
         staged.write_all(&bytes).map_err(save_error)?;
         staged.sync_all().map_err(save_error)?;
         drop(staged);
-        fs::rename(temp, self.0.join(FILE)).map_err(save_error)
+        fs::rename(temp, self.0.join(name)).map_err(save_error)
     }
 }
 
@@ -187,6 +207,27 @@ mod tests {
         assert_eq!(registry.roots().unwrap(), [inner]);
         fs::remove_file(home.join(FILE)).unwrap();
         fs::remove_file(home.join("bundles.lock")).unwrap();
+        fs::remove_dir(home).unwrap();
+    }
+
+    #[test]
+    fn switching_access_preserves_v1_and_survives_root_replacement() {
+        let home = sandbox();
+        let registry = Registry::new(home.clone()).unwrap();
+        let parent = home.join("project");
+        let nested = parent.join("knowledge");
+        registry.remember(&parent).unwrap();
+        let original = fs::read(home.join(FILE)).unwrap();
+        registry.set_sharing(&parent, false).unwrap();
+        assert_eq!(fs::read(home.join(FILE)).unwrap(), original);
+        registry.replace(&parent, &nested).unwrap();
+        assert!(!registry.sharing().unwrap()[&nested]);
+        registry.set_sharing(&nested, true).unwrap();
+        assert!(registry.sharing().unwrap()[&nested]);
+        assert!(registry.set_sharing(&parent, true).is_err());
+        for file in [FILE, saved::ACCESS, "bundles.lock"] {
+            fs::remove_file(home.join(file)).unwrap()
+        }
         fs::remove_dir(home).unwrap();
     }
 

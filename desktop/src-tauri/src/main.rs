@@ -388,20 +388,9 @@ struct BundleProfile {
 }
 
 impl BundleProfile {
-    fn new(app: &tauri::App) -> Self {
-        let directory = match std::env::var_os("OKFARIUM_CONFIG_HOME") {
-            Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
-            _ => {
-                let result = if cfg!(windows) {
-                    app.path().app_local_data_dir()
-                } else {
-                    app.path().app_config_dir()
-                };
-                result.map_err(|_| "Could not locate the OKFarium settings folder.".to_string())
-            }
-        };
+    fn new() -> Self {
         Self {
-            registry: directory.and_then(Registry::new),
+            registry: okfarium_core::saved::directory().and_then(Registry::new),
             report: Mutex::default(),
         }
     }
@@ -409,6 +398,22 @@ impl BundleProfile {
     fn registry(&self) -> Result<&Registry, String> {
         self.registry.as_ref().map_err(Clone::clone)
     }
+}
+
+#[tauri::command]
+fn assistant_access(
+    profile: State<'_, BundleProfile>,
+) -> Result<std::collections::BTreeMap<PathBuf, bool>, String> {
+    profile.registry()?.sharing()
+}
+
+#[tauri::command]
+fn set_assistant_access(
+    profile: State<'_, BundleProfile>,
+    path: PathBuf,
+    enabled: bool,
+) -> Result<(), String> {
+    profile.registry()?.set_sharing(&path, enabled)
 }
 
 #[tauri::command]
@@ -556,6 +561,7 @@ fn add_bundle_persists_before_reporting_success() {
     let mut catalog = Catalog::default();
     remember_repo(&mut catalog, &registry, catalog::fixture_repo(&bundle)).unwrap();
     let restored = Registry::new(profile.clone()).unwrap().roots().unwrap();
+    assert!(registry.sharing().unwrap()[&selected]);
     assert_eq!(restored, [selected]);
     let mut restarted = Catalog::default();
     restarted
@@ -602,7 +608,7 @@ fn main() {
         .manage(Arc::new(SearchJobs::default()))
         .manage(Mutex::new(large_graph::Layouts::default()))
         .setup(|app| {
-            app.manage(BundleProfile::new(app));
+            app.manage(BundleProfile::new());
             let item = MenuItem::with_id(
                 app,
                 REMOVE_BUNDLE_MENU_ID,
@@ -622,6 +628,8 @@ fn main() {
             show_bundle_menu,
             add_repo,
             saved_bundle_paths,
+            assistant_access,
+            set_assistant_access,
             restore_saved_bundles,
             forget_repo,
             forget_unavailable,

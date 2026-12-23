@@ -6,8 +6,7 @@
         "command": [
           "/usr/bin/okfarium",
           "mcp",
-          "--bundle",
-          "/home/YOUR-NAME/knowledge/bench-notes"
+          "--saved"
         ]
       }
     }

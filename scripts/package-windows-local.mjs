@@ -42,10 +42,10 @@ await writeFile(join(stage,'README.txt'),
  'Desktop requires Microsoft Edge WebView2. No Node installation is needed.\r\n'+
  'CLI: .\\okfarium.cmd validate .\\examples\\bench-notes\r\n'+
  'MCP stdio: set command to the full path to tools/okfarium.exe and args\r\n'+
- 'to mcp, --bundle, and an absolute bundle path. See mcp.example.json.\r\n\r\n'+
+ 'to mcp, --saved for the Desktop library. To restrict a client use mcp, --bundle, and an absolute folder. See mcp.example.json.\r\n\r\n'+
  'This is a local debug candidate, not a signed installer or a public release.\r\n');
 await writeFile(join(stage,'mcp.example.json'),JSON.stringify({mcpServers:{okfarium:{
- command:'C:/path/to/extracted/tools/okfarium.exe',args:['mcp','--bundle','C:/path/to/bundle']
+ command:'C:/path/to/extracted/tools/okfarium.exe',args:['mcp','--saved']
 }}},null,2)+'\n');
 const payload=['desktop','tools','licenses','examples','LICENSE','NOTICE','SOURCE-PROVENANCE.md','README.txt','okfarium.cmd','open-demo.cmd','mcp.example.json'];
 const zip=join(working,id+'.zip');

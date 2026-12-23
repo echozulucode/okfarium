@@ -5,8 +5,7 @@
       "command": [
         "C:/Users/YOUR-NAME/AppData/Local/OKFarium/okfarium.exe",
         "mcp",
-        "--bundle",
-        "C:/Knowledge/bench-notes"
+        "--saved"
       ],
       "enabled": true
     }

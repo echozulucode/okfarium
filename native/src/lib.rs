@@ -17,6 +17,7 @@ pub mod sqlite_index;
 pub mod discovery;
 mod maintenance;
 mod review;
+pub mod saved;
 pub use maintenance::maintenance_issues;
 pub use review::{explorer_html, front as parse_frontmatter, graph_html, inspect, review_html};
 

@@ -24,6 +24,30 @@ function applyPanels(){
   $('workspace').classList.toggle('no-'+key,!panels[key]);$(key==='reader'?'reader':'bundles').inert=!panels[key];$(id).setAttribute('aria-pressed',String(panels[key]));
  }
 }
+let sharing=new Map();
+async function loadSharing(){
+ try{sharing=new Map(Object.entries(await invoke('assistant_access')))}
+ catch(err){sharing=new Map();status('Assistant access unavailable. '+String(err),true)}
+}
+function sharingSwitch(path,host){
+ if(!sharing.has(path)&&path.startsWith('\\\\?\\'))path=path.slice(4);
+ if(!sharing.has(path))return;
+ const label=put('label','',host,'assistant-sharing');
+ const toggle=put('input','',label);
+ toggle.type='checkbox';toggle.checked=sharing.get(path);
+ label.append('Available to assistants');
+ label.title='Applies to assistants using mcp --saved. Explicit folder configurations are independent.';
+ toggle.onchange=async()=>{
+  const enabled=toggle.checked;
+  toggle.disabled=true;
+  try{
+   await invoke('set_assistant_access',{path,enabled});
+   sharing.set(path,enabled);
+   status(enabled?'Available to assistants using --saved.':'Hidden from assistants using --saved.');
+  }catch(err){status(String(err),true)}
+  finally{nav()}
+ };
+}
 function nav(){
  const n=$('repos'),f=document.createDocumentFragment();
  function row(id,label,count,hint){
@@ -39,6 +63,7 @@ function nav(){
  const filter=$('bundleFilter').value.toLowerCase();
  for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter)){
   row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+  sharingSwitch(r.root,f);
   if(r.notice)put('small',r.notice,f,'bundle-notice');
   if(r.skipped){
    const details=put('details','',f,'bundle-notice');
@@ -64,6 +89,7 @@ function nav(){
   button.disabled=restoring||forgetting||refreshing;
   button.onclick=()=>void forgetBundle({path});
   bindBundleMenu(item,{path});
+  sharingSwitch(path,f);
  }
  n.replaceChildren(f);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
@@ -181,7 +207,14 @@ $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle f
   trail.length=0;
   if(current?.repo_id===r.id){current=null;currentBody=''}
   unavailable=unavailable.filter(path=>path!==r.root);
-  show('library');syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'');await find();
+  status(r.skipped?'Some items could not be included.':'');
+  await loadSharing();
+  $('bundleFilter').value='';
+  panels.bundles=true;
+  show('library');applyPanels();syncReaderControls();nav();
+  const access=$('repos').querySelector('button[aria-pressed=true] + .assistant-sharing');
+  access?.scrollIntoView({block:'nearest'});
+  await find();
  }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
 $('refreshBundle').onclick=async()=>{
  const id=repoId;if(id===null||refreshing||forgetting)return;
@@ -452,6 +485,7 @@ let restoreTimer;
  try{
   const report=await invoke('restore_saved_bundles');
   unavailable=report.unavailable;
+  await loadSharing();
   for(const [path,reason] of Object.entries(report.reasons||{}))restoreReasons.set(path,reason);
   for(const r of await invoke('list_bundles'))if(!repos.has(r.id))repos.set(r.id,r);
   if(report.warning)status(report.warning,true);

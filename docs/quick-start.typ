@@ -73,7 +73,7 @@ Start with a fictional or approved bundle. The assistant launches the console ex
   gutter: 9pt,
   [*Windows executable*], [`%LOCALAPPDATA%\OKFarium\okfarium.exe`],
   [*Ubuntu executable*], [`/usr/bin/okfarium`],
-  [*Arguments, separately*], [`mcp`, `--bundle`, then the absolute bundle directory],
+  [*Arguments, separately*], [`mcp`, `--saved` for Desktop bundles marked *Available to assistants*. To restrict one client, use `mcp`, `--bundle` and an absolute folder instead.],
 )
 
 Resolve the Windows path to a full path before copying into JSON. Use forward slashes or escape backslashes. In a container, use the executable and bundle paths visible *inside* that container.
