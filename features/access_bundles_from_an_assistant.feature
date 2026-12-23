@@ -94,3 +94,9 @@ Feature: Access bundles from an assistant
     When the saved list is empty or damaged
     Then the server starts and explains its status without changing settings
     And explicit folder configurations remain independent
+
+  Scenario: Inspect immediate relationships without requesting an entire graph
+    Given the client has identified Line Check
+    When the client requests relationships around Line Check
+    Then the client can distinguish incoming and outgoing links
+    And the result identifies the supporting source passages

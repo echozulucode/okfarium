@@ -58,3 +58,33 @@ for(const indexed of [false,true])test('page facts and advisory health, indexed=
  assert.deepEqual((await mcp('bundle_health',{small:1,large:3,linkReasons:true,asOf:'2019-01-01'})).results,health.results);
  assert.equal(cli('validate').conformant,true);
 });
+
+for(const indexed of [false,true])test('trace both directions, repeated and self references, indexed='+indexed,async t=>{
+ const {cli,mcp,put}=await fixture(t,indexed);
+ const path='lab/b.md';
+ const all=cli('links',path);
+ assert.equal(all.pagination.total,4);
+ assert.deepEqual(all.results.map(r=>r.direction),['incoming','incoming','outgoing','incoming']);
+ assert.equal(all.results[0].from,'lab/a.md');
+ assert.equal(all.results[0].line,10);
+ assert.equal(all.results[0].excerpt,'[B](b.md)');
+ assert.equal(all.results[2].to,'lab/c.md');
+ assert.equal(cli('links',path,'--direction','outgoing').results.length,1);
+ assert.deepEqual(cli('links',path,'--limit','2','--offset','2').results,all.results.slice(2));
+ assert.equal(cli('links','lab/a.md').results.filter(r=>r.direction==='self').length,1);
+ const first=await mcp('trace_links',{path,limit:2});
+ await put('lab/a.md','# Changed');
+ const next=await mcp('trace_links',{path,limit:2,offset:first.pagination.nextOffset,...(indexed?{generation:first.snapshot.generation}:{})});
+ assert.deepEqual([...first.results,...next.results],all.results);
+ assert.equal(next.pagination.nextOffset,null);
+ assert.equal((await mcp('trace_links',{path,direction:'incoming'})).results.length,3);
+});
+
+test('trace continues beyond the visualization limit',async t=>{
+ const {cli,put}=await fixture(t,false);
+ await put('lab/a.md','---\ntype: Note\n---\n'+'[B](b.md)\n'.repeat(25001));
+ const tail=cli('links','lab/b.md','--direction','incoming','--offset','25000','--limit','1');
+ assert.equal(tail.pagination.total,25002);
+ assert.equal(tail.results[0].line,25004);
+ assert.equal(tail.pagination.nextOffset,25001);
+});

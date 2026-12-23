@@ -51,3 +51,7 @@ Call **index_refresh** before reviewing edits. If a complete saved index rejects
 ### Page inventory and health
 
 Call **page_facts** for metadata, trust and link counts. Call **bundle_health** for advisory findings. Both take a bundle ID, offset, limit (default 100, maximum 1000) and optional indexed generation. Follow **pagination.nextOffset** to null. Health options include **small** (default 2), **large** (default 50), **asOf** (defaults to the snapshot date) and **linkReasons** (default false).
+
+### Follow one page’s links
+
+Use **trace_links** with **bundle** and the exact relative **path** from a search result. Choose **direction** (incoming, outgoing or both). Each occurrence includes the source path, line and excerpt. Follow **pagination.nextOffset** and pin the generation when available. The default limit is 100 and the maximum is 1000.

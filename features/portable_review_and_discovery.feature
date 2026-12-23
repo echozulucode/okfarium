@@ -25,12 +25,6 @@ Feature: Portable review and discovery
     When the client follows the citation
     Then the evidence is reopened from that snapshot or reported unavailable
 
-  Scenario: Inspect immediate relationships without requesting an entire graph
-    Given the client has identified Line Check
-    When the client requests relationships around Line Check
-    Then the client can distinguish incoming and outgoing links
-    And the result identifies the supporting source passages
-
   Scenario: Find a graph through an ordinary supported client
     Given a supported client requests a graph from a configured bundle
     When the client attempts to discover the generated graph

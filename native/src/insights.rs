@@ -204,3 +204,60 @@ pub fn report(
         Ok(result)
     }
 }
+
+/// Scan actual references so the graph export's occurrence cap never hides a neighbor.
+/// Only store source excerpts for the requested window.
+pub fn trace(
+    input: &Input,
+    generation: Option<&str>,
+    path: &str,
+    direction: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<Value> {
+    if !matches!(direction, "incoming" | "outgoing" | "both") || !(1..=1000).contains(&limit) {
+        return Err("Use incoming, outgoing or both and a limit of 1-1000.".into());
+    }
+    let targets = input
+        .files
+        .iter()
+        .map(|f| f.path.as_str())
+        .collect::<HashSet<_>>();
+    if !targets.contains(path) {
+        return Err("Page not found in captured bundle.".into());
+    }
+    let policy = policy(input);
+    let mut results = Vec::new();
+    let mut total = 0usize;
+    for file in &input.files {
+        let from = file.path.as_str();
+        if direction == "outgoing" && from != path {
+            continue;
+        }
+        let source = policy.source(from, &file.content);
+        let mut lines = None;
+        source.references(&targets,|link|{
+            let Some((to,kind,line,field))=link else{return Ok(())};
+            let incoming=to==path;
+            let outgoing=from==path;
+            if !(incoming && direction!="outgoing" || outgoing && direction!="incoming"){return Ok(())}
+            total+=1;
+            if total<=offset || results.len()==limit{return Ok(())}
+            let excerpt=lines.get_or_insert_with(||file.content.lines().collect::<Vec<_>>()).get(line.saturating_sub(1)).copied().unwrap_or_default();
+            let side=if incoming && outgoing{"self"}else if incoming{"incoming"}else{"outgoing"};
+            results.push(json!({"direction":side,"from":from,"to":to,"line":line,"kind":kind,"field":field,
+                "excerpt":crate::clip(excerpt,512),"excerptTruncated":excerpt.encode_utf16().count()>512}));
+            Ok(())
+        },||{})?;
+    }
+    let mut snapshot = input.snapshot();
+    if let Some(g) = generation {
+        snapshot["generation"] = json!(g)
+    }
+    let end = offset.saturating_add(limit);
+    Ok(
+        json!({"schemaVersion":"okf-links/1","snapshot":snapshot,"capture":input.capture_receipt(),
+        "path":path,"direction":direction,"results":results,
+        "pagination":{"offset":offset,"limit":limit,"total":total,"nextOffset":(end<total).then_some(end)}}),
+    )
+}

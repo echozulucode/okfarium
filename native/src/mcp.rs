@@ -77,7 +77,7 @@ struct State {
 #[derive(Clone)]
 struct Host(Arc<State>);
 
-const TOOLS: [(&str, &str, &[&str], &[&str]); 10] = [
+const TOOLS: [(&str, &str, &[&str], &[&str]); 11] = [
     (
         "list_bundles",
         "List configured bundle IDs and available index state without returning host paths.",
@@ -128,6 +128,19 @@ const TOOLS: [(&str, &str, &[&str], &[&str]); 10] = [
             "asOf",
         ],
         &["bundle"],
+    ),
+    (
+        "trace_links",
+        "Get paged incoming and outgoing references for one exact path with source lines and excerpts.",
+        &[
+            "bundle",
+            "path",
+            "direction",
+            "offset",
+            "limit",
+            "generation",
+        ],
+        &["bundle", "path"],
     ),
     (
         "graph",
@@ -375,7 +388,28 @@ impl Host {
             opts.reasons = v.as_bool().ok_or("Invalid linkReasons.")?
         }
         opts.validate()?;
+        let direction = if args.contains_key("direction") {
+            string("direction", 8)?
+        } else {
+            "both"
+        };
+        if name == "trace_links" {
+            string("path", 512)?;
+            if !matches!(direction, "incoming" | "outgoing" | "both") {
+                return Err("Invalid direction.".into());
+            }
+        }
         let analyze = |input: &Input, g: Option<&str>| {
+            if name == "trace_links" {
+                return okfarium_core::insights::trace(
+                    input,
+                    g,
+                    string("path", 512)?,
+                    direction,
+                    num("offset", 0, 9_007_199_254_740_991)?.unwrap_or(0),
+                    num("limit", 1, 1000)?.unwrap_or(100),
+                );
+            }
             okfarium_core::insights::report(
                 input,
                 g,
@@ -430,7 +464,8 @@ impl Host {
                 "read_page" => {
                     string("path", 512)?;
                 }
-                "validate" | "maintenance_issues" | "page_facts" | "bundle_health" => {
+                "validate" | "maintenance_issues" | "page_facts" | "bundle_health"
+                | "trace_links" => {
                     num("offset", 0, 9_007_199_254_740_991)?;
                     num("limit", 1, 1000)?;
                 }
@@ -468,7 +503,9 @@ impl Host {
             };
             let g = Some(id.as_str());
             let mut value = match name {
-                "page_facts" | "bundle_health" => analyze(&store.analysis_input(&id)?, g)?,
+                "page_facts" | "bundle_health" | "trace_links" => {
+                    analyze(&store.analysis_input(&id)?, g)?
+                }
                 "search" => store.search(
                     g,
                     string("query", 180)?,
@@ -497,7 +534,9 @@ impl Host {
         }
         let input = bundle.direct()?;
         Ok(match name {
-            "page_facts" | "bundle_health" => CallToolResult::structured(analyze(&input, None)?),
+            "page_facts" | "bundle_health" | "trace_links" => {
+                CallToolResult::structured(analyze(&input, None)?)
+            }
             "search" => CallToolResult::structured(
                 input.search(string("query", 180)?, num("limit", 1, 100)?.unwrap_or(30))?,
             ),
@@ -596,6 +635,7 @@ impl ServerHandler for Host {
                 }
                 props.insert(field.into(),match field{
     "small"|"large"=>json!({"type":"integer","minimum":if field=="small"{0}else{1},"maximum":10000}),
+    "direction"=>json!({"type":"string","enum":["incoming","outgoing","both"]}),
     "asOf"=>json!({"type":"string","maxLength":64}),
     "linkReasons"=>json!({"type":"boolean"}),
     "bundle"=>json!({"type":"string","enum":self.0.bundles.iter().map(|(id,_)|id).collect::<Vec<_>>()}),

@@ -57,7 +57,7 @@ To restrict a client use **mcp --bundle <folder>** instead. Repeat **--bundle** 
 
 Saved mode uses opaque folder IDs. Call **list_bundles** for current IDs and follow **pagination.nextOffset** (50 by default, limit 1–100). An empty library or unreadable settings are reported without changing the files. Unavailable folders stay listed. See the [client examples](examples/mcp-configs/README.md).
 
-The local MCP exposes list_bundles, search, read_page, validate, maintenance_issues, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
+The local MCP exposes list_bundles, search, read_page, validate, maintenance_issues, page_facts, bundle_health, trace_links, graph, index_status and index_refresh on the indexed Windows build. Use the ID from list_bundles. Read a graph resource in the connection that returned its URI. The server connects without reading bundle contents. Its first content request builds or reuses the local index.
 
 ## Shared local index (Windows)
 
@@ -116,3 +116,7 @@ Both commands return all rows by default. Use **--offset** and **--limit** (1–
 Trust follows [OKF 0.3 section 5.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md). **reviewDate** is the most recent current verification in the highest qualifying tier. Earlier verification history cannot promote a revised page. Categories count concepts in each top-level folder, including subfolders. The small and large thresholds are inclusive. Health checks also flag drafts, unverified concepts and pages whose stale_after date has arrived.
 
 Use **--link-reasons** to flag resolved concept links without explanatory text after the closing parenthesis on the same line. This heuristic is off by default. Health findings are advisory and never change validation.
+
+### Links around one page
+
+Run **okfarium links ./examples/bench-notes concepts/cold-start.md** for resolved incoming and outgoing references, source lines and short excerpts. Filter with **--direction incoming** or **--direction outgoing**. The default is **both**. Self-links appear once. Follow **pagination.nextOffset** with **--offset**. The default page holds 100 occurrences and **--limit** accepts 1–1000. Use **--indexed --generation ID** to keep the same saved snapshot across requests.

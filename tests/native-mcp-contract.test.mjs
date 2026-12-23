@@ -41,7 +41,7 @@ test('native MCP discovers read-only tools and bundles without revealing host di
   const second = await fixture(t, 'WorkshopOnlyObservation');
   await using([demo, second], async c => {
     const {tools} = await c.listTools();
-    assert.deepEqual(tools.map(x => x.name), ['list_bundles','search','read_page','validate','maintenance_issues','page_facts','bundle_health','graph']);
+    assert.deepEqual(tools.map(x => x.name), ['list_bundles','search','read_page','validate','maintenance_issues','page_facts','bundle_health','trace_links','graph']);
     for (const tool of tools) {
       assert.equal(tool.inputSchema.additionalProperties, false);
       assert.equal(tool.annotations.readOnlyHint, true);
