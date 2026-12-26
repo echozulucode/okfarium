@@ -134,3 +134,26 @@
  .settings-nav button{width:auto;margin:0}
  .settings-frame section{padding:16px}
 }
+
+/* Reader provenance: authored source identities and claim evidence, not scores. */
+.reader-evidence-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 14px;font-size:11px}
+.evidence-chip{border:1px solid var(--line-strong);background:var(--surface2);border-radius:5px;padding:3px 6px;color:var(--muted)}
+.evidence-citation{display:inline;font-size:.82em;line-height:1;font-weight:650;margin-inline:2px;padding:2px 4px;border:1px solid #536c9a;border-radius:4px;color:#b9cdff;background:#263449;vertical-align:baseline;white-space:nowrap}
+.evidence-citation:hover,.evidence-citation:focus-visible{color:#fff;background:#3d5273}
+.evidence-citation.unresolved-citation{border-color:#ac8548;color:#f0cb82;background:#483920}
+.evidence-source{margin:8px 0;padding:9px 10px;border:1px solid var(--line);background:var(--surface2);border-radius:7px;scroll-margin:8px}
+.evidence-source-heading{display:flex;gap:6px;color:var(--fg);align-items:baseline;font-weight:600;overflow-wrap:anywhere}
+.evidence-source-heading a{min-width:0}
+.evidence-source-number{flex:none;color:var(--accent)}
+.evidence-source-kind,.evidence-meta,.evidence-resource{font-size:11.5px;line-height:1.4;margin-top:3px;color:var(--muted)}
+.evidence-resource{overflow-wrap:anywhere;user-select:text}
+.evidence-note-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin-top:4px}
+.evidence-backlinks{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.evidence-action{padding:3px 6px;color:var(--accent);font-size:11.5px;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface);margin:2px 2px 2px 0}
+.evidence-action:hover,.evidence-action:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+.evidence-details>summary{cursor:pointer;color:var(--fg);font-weight:600}
+.evidence-details[open]>summary{margin-bottom:9px}
+.evidence-claim{padding:7px 0;border-top:1px solid var(--line)}
+.evidence-warning{color:#f0cb82;overflow-wrap:anywhere}
+.evidence-source:focus,.evidence-details:focus,.evidence-warning:focus,.evidence-citation:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(forced-colors:active){.evidence-citation,.evidence-source,.evidence-chip,.evidence-action{border:1px solid ButtonText;color:ButtonText}.evidence-warning{color:CanvasText}}

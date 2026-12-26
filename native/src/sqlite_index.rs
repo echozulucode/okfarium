@@ -49,6 +49,15 @@ pub struct LibraryCandidate {
     pub score: i64,
 }
 
+/// Compact metadata only, used by a Desktop-owned search session. Article
+/// bodies are never transferred by this query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryCatalogCandidate {
+    pub path: String,
+    pub title: String,
+    pub score: i64,
+}
+
 fn register_rank(conn: &Connection, query: &str) -> rusqlite::Result<()> {
     use rusqlite::functions::FunctionFlags;
     let ranking = crate::ranking::Query::new(query);
@@ -68,7 +77,7 @@ fn register_rank(conn: &Connection, query: &str) -> rusqlite::Result<()> {
     )
 }
 
-fn category_titles(
+fn folder_titles(
     conn: &Connection,
     seq: i64,
     sql: &str,
@@ -78,7 +87,7 @@ fn category_titles(
     let mut titles = std::collections::BTreeMap::new();
     while let Some(row) = rows.next()? {
         if let Some((key, title)) =
-            crate::category_title(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?)
+            crate::folder_title(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?)
         {
             titles.insert(key, title);
         }
@@ -177,8 +186,19 @@ impl Store {
         &self,
         generation: &str,
     ) -> Result<std::collections::BTreeMap<String, String>> {
+        Ok(self
+            .folder_titles(generation)?
+            .into_iter()
+            .filter(|(key, _)| !key.contains('/'))
+            .collect())
+    }
+
+    pub fn folder_titles(
+        &self,
+        generation: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>> {
         self.query(Some(generation), |c, seq, _, _| {
-            category_titles(
+            folder_titles(
                 c,
                 seq,
                 "SELECT path,body FROM file WHERE generation=?1 AND path GLOB '*/index.md'",
@@ -351,6 +371,49 @@ impl Store {
             }
             Ok(hits)
         })
+    }
+
+    /// Enumerate one generation's matching identities without the legacy
+    /// top-100 cap. With an empty query no body is selected or ranked. A
+    /// caller keeps only one compact session and materializes bounded pages.
+    pub fn library_catalog_candidates(
+        &self,
+        generation: &str,
+        query: &str,
+        current: impl Fn() -> bool,
+    ) -> Result<Vec<LibraryCatalogCandidate>> {
+        let phrase = library_phrase(query);
+        let result = self.query(Some(generation), |conn, seq, _, _| {
+            register_rank(conn, query)?;
+            let sql = if query.is_empty() {
+                "SELECT path,title,(path='index.md') FROM file WHERE generation=?1 AND ?2=''"
+            } else if phrase.is_empty() {
+                "SELECT path,title,page_rank(title,path,body) FROM file WHERE generation=?1
+                 AND instr(lower(path || ' ' || title || ' ' || body),lower(?2))>0"
+            } else {
+                "SELECT path,title,page_rank(title,path,body) FROM file_fts
+                 WHERE generation=?1 AND file_fts MATCH ?2"
+            };
+            let mut stmt = conn.prepare(sql)?;
+            let term = if phrase.is_empty() { query } else { &phrase };
+            let mut rows = stmt.query(params![seq, term])?;
+            let mut hits = Vec::new();
+            while let Some(row) = rows.next()? {
+                if hits.len() % 128 == 0 && !current() {
+                    return Err(rusqlite::Error::ExecuteReturnedResults);
+                }
+                hits.push(LibraryCatalogCandidate {
+                    path: row.get(0)?,
+                    title: row.get(1)?,
+                    score: row.get(2)?,
+                });
+            }
+            Ok(hits)
+        });
+        if !current() {
+            return Err("Search superseded.".into());
+        }
+        result
     }
 
     pub fn library_files_at(&self, generation: &str, paths: &[String]) -> Result<Vec<crate::File>> {

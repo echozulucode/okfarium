@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Adapted for OKFarium. Copyright 2026 EchoZed Labs. -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OKF-arium</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="cards.css"></head><body>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OKF-arium</title><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="cards.css"><link rel="stylesheet" href="refresh.css"></head><body>
 <header class="topbar">
   <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.6 21 7.7 12 12.8 3 7.7Z" fill="currentColor"/><path d="M3 11.4 12 16.5 21 11.4M3 15.1 12 20.2 21 15.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg></span><span><strong class="wordmark" aria-label="OKF-arium"><span class="wordmark-okf" aria-hidden="true">OKF</span><span class="wordmark-divider" aria-hidden="true">·</span><span class="wordmark-arium" aria-hidden="true">arium</span></strong></span></div>
   <button id="showBundles" class="icon" aria-label="Bundles panel" aria-pressed="true" title="Bundles panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/></svg></button>
@@ -13,8 +13,9 @@
 <main id="workspace">
   <aside id="bundles"><h2 class="panel-title">Bundles</h2><input id="bundleFilter" type="search" aria-label="Filter bundles" placeholder="Filter bundles…"><div id="repos" class="scroll"></div><p class="panel-note">Add a folder to browse its pages.</p><div class="settings-dock"><button id="showSettings" aria-haspopup="dialog" aria-keyshortcuts="Control+," title="Settings (Ctrl+,)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 4 .6-2h3.8l.6 2 2 .9 2.1-.9 2.7 2.8-1 2.1.8 2 1.9.6v3.2l-2.1.6-.9 2 1 2-2.7 2.7-2.1-.9-2 .8-.6 2H10l-.6-2-2-.8-2 .9-2.8-2.7 1-2-.9-2-2-.6v-3.2l2-.6.9-2-1-2.1L5.4 4l2 .9z" transform="translate(1 .3) scale(.92)"/><circle cx="12" cy="12.3" r="3.5"/></svg>Settings</button></div></aside>
   <section id="resultsPane" aria-label="Search results">
-    <div class="catalog-bar"><span id="scope">All bundles</span><button id="refreshBundle" class="icon" aria-label="Refresh selected bundle" title="Refresh selected bundle from disk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 8A8 8 0 1 0 20 15M20 3v6h-6"/></svg></button><button id="forgetBundle" class="forget-bundle" aria-label="Forget selected bundle" title="Stop opening this bundle without changing its files" hidden>Forget</button><span id="resultsCount" role="status"></span><label>Size <input id="density" type="range" min="145" max="280" step="15" value="190" aria-label="Card size"></label></div>
-    <div id="resultScroll" class="scroll"><div id="results"></div></div>
+    <div class="catalog-bar"><span id="scope">All bundles</span><div class="library-tools" role="group" aria-label="Library tools"><button id="refreshBundle" class="icon" aria-label="Refresh selected bundle" title="Refresh selected bundle from disk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 8A8 8 0 1 0 20 15M20 3v6h-6"/></svg></button><button id="refreshAll" class="icon" aria-label="Refresh all bundles" title="Check all open and saved bundles from disk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 8A8 8 0 1 0 20 15M20 3v6h-6M4 3v6h6" /></svg></button><div id="libraryGrouping" class="library-group-control" role="group" aria-label="Group library results"><button type="button" class="icon" data-group-mode="flat" aria-label="Flat results" title="Off: flat results, ranked across bundles when searching" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button type="button" class="icon" data-group-mode="auto" aria-label="Automatic grouping" title="Auto: group browsing, flat relevance-ranked search" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 10 5l6 13M6 14h8m4-8h2m-2 6h2m-2 6h2"/></svg></button><button type="button" class="icon" data-group-mode="grouped" aria-label="Grouped results" title="On: keep folder hierarchy for browsing and search" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5m-5 0v13h4m-4-6h4m3 0h9m-9 6h9"/></svg></button></div><button id="cancelRefresh" class="add" hidden>Cancel refresh</button></div><button id="forgetBundle" class="forget-bundle" aria-label="Forget selected bundle" title="Stop opening this bundle without changing its files" hidden>Forget</button><span id="resultsCount" role="status"></span><label>Size <input id="density" type="range" min="145" max="280" step="15" value="190" aria-label="Card size"></label></div>
+    <p id="refreshSummary" class="refresh-summary" role="status" aria-live="polite" hidden></p>
+<div id="resultScroll" class="scroll"><div id="results"></div><div id="libraryPageActions" hidden><span id="libraryPageStatus" role="status"></span><button id="loadMoreResults" class="add">Load more</button></div></div>
   </section>
 </main>
 <section id="reader" hidden aria-label="Concept reader">
@@ -60,6 +61,7 @@
       <p>Customize the library on this device.</p>
       <label class="setting-row">Show bundles panel<input id="settingsPanel" type="checkbox" role="switch"></label>
       <label class="setting-row">Card size <input id="settingsSize" type="range" min="145" max="280" step="15"><output id="sizeValue" for="settingsSize"></output></label>
+      <label class="setting-row">Automatically check bundles at startup<input id="settingsAutoRefresh" type="checkbox" role="switch" checked></label>
       <button class="add" id="restoreLayout">Reset layout</button>
     </section>
   </div>
@@ -92,4 +94,4 @@
   <p id="setupStatus" class="setup-status" role="status" aria-live="polite" hidden></p>
 </dialog>
 <footer class="statusbar" hidden><span id="state" role="status"></span></footer>
-<script src="reader-vendor.js" defer></script><script src="reader.js" defer></script><script src="category.js" defer></script><script src="app.js" defer></script><script src="updater.js" defer></script></body></html>
+<script src="reader-vendor.js" defer></script><script src="reader.js" defer></script><script src="category.js" defer></script><script src="refresh.js" defer></script><script src="app.js" defer></script><script src="updater.js" defer></script></body></html>

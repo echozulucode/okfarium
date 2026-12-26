@@ -803,6 +803,44 @@ impl GraphStore {
         })
     }
 
+    /// Identical metadata-only query contract to the ordinary index, pinned
+    /// to one retained graph revision. Ranking is performed once per session.
+    pub fn library_catalog_candidates(
+        &self,
+        generation: &str,
+        query: &str,
+        current: impl Fn() -> bool,
+    ) -> ReadResult<Vec<super::LibraryCatalogCandidate>> {
+        let phrase = super::library_phrase(query);
+        self.read(generation, |conn, rev| {
+            super::register_rank(conn, query)?;
+            let sql = if query.is_empty() {
+                "SELECT path,title,(path='index.md') FROM library_fts WHERE rev=?1 AND ?2=''"
+            } else if phrase.is_empty() {
+                "SELECT path,title,page_rank(title,path,body) FROM library_fts WHERE rev=?1
+                 AND instr(lower(path || ' ' || title || ' ' || body),lower(?2))>0"
+            } else {
+                "SELECT path,title,page_rank(title,path,body) FROM library_fts
+                 WHERE rev=?1 AND library_fts MATCH ?2"
+            };
+            let mut stmt = conn.prepare(sql)?;
+            let term = if phrase.is_empty() { query } else { &phrase };
+            let mut rows = stmt.query(params![rev, term])?;
+            let mut hits = Vec::new();
+            while let Some(row) = rows.next()? {
+                if hits.len() % 128 == 0 && !current() {
+                    return Err(ReadError::InvalidRequest);
+                }
+                hits.push(super::LibraryCatalogCandidate {
+                    path: row.get(0)?,
+                    title: row.get(1)?,
+                    score: row.get(2)?,
+                });
+            }
+            Ok(hits)
+        })
+    }
+
     pub fn library_files_at(
         &self,
         generation: &str,
@@ -832,8 +870,19 @@ impl GraphStore {
         &self,
         generation: &str,
     ) -> ReadResult<std::collections::BTreeMap<String, String>> {
+        Ok(self
+            .folder_titles(generation)?
+            .into_iter()
+            .filter(|(key, _)| !key.contains('/'))
+            .collect())
+    }
+
+    pub fn folder_titles(
+        &self,
+        generation: &str,
+    ) -> ReadResult<std::collections::BTreeMap<String, String>> {
         self.read(generation, |c, rev| {
-            Ok(super::category_titles(
+            Ok(super::folder_titles(
                 c,
                 rev,
                 "SELECT path,body FROM source WHERE rev=?1 AND path GLOB '*/index.md'",

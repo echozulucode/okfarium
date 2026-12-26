@@ -408,12 +408,78 @@ fn relevance_survives_folder_renames_and_retained_generations() {
 }
 
 #[test]
+fn compact_library_session_metadata_has_no_legacy_cap_and_matches_both_stores() {
+    let f = Fixture::new();
+    let root = f.0.join("bundle");
+    let store = f.store();
+    let graph = store.exact_graph();
+    for i in 0..239 {
+        fs::write(
+            root.join(format!("item-{i:03}.md")),
+            format!("---\ntype: Note\ntitle: Entry {i}\n---\nfixture-needle in {i}"),
+        )
+        .unwrap();
+    }
+    let generation = store.ensure(DATE).unwrap().snapshot.generation;
+    let graph_generation = graph.ensure(DATE).unwrap().manifest.generation;
+    for (query, expected) in [("", 241), ("needle", 239), ("notpresent", 0)] {
+        let mut ordinary = store
+            .library_catalog_candidates(&generation, query, || true)
+            .unwrap();
+        let mut large = graph
+            .library_catalog_candidates(&graph_generation, query, || true)
+            .unwrap();
+        assert_eq!(ordinary.len(), expected);
+        assert_eq!(large.len(), expected);
+        ordinary.sort_by(|a, b| a.path.cmp(&b.path));
+        large.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(ordinary, large);
+        if query == "needle" {
+            assert_eq!(
+                store.library_candidates(&generation, query).unwrap().len(),
+                100
+            );
+            assert_eq!(
+                graph
+                    .library_candidates(&graph_generation, query)
+                    .unwrap()
+                    .len(),
+                100
+            );
+            let paths = ordinary
+                .iter()
+                .take(50)
+                .map(|h| h.path.clone())
+                .collect::<Vec<_>>();
+            let bodies = store.library_files_at(&generation, &paths).unwrap();
+            assert_eq!(bodies.len(), 50);
+            assert_eq!(
+                bodies.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+                paths.iter().map(String::as_str).collect::<Vec<_>>()
+            );
+        }
+    }
+    assert!(
+        store
+            .library_catalog_candidates(&generation, "needle", || false)
+            .is_err()
+    );
+    assert!(
+        graph
+            .library_catalog_candidates(&graph_generation, "needle", || false)
+            .is_err()
+    );
+}
+
+#[test]
 fn category_display_names_use_the_pinned_index() {
     let fixture = Fixture::new();
     let store = fixture.store();
     let graph = store.exact_graph();
     let dir = fixture.0.join("bundle/ai-tools");
     fs::create_dir(&dir).unwrap();
+    fs::create_dir(dir.join("sub")).unwrap();
+    fs::write(dir.join("sub/index.md"), "## Nested **title**").unwrap();
     let mut old = None;
     for (body, expected) in [
         ("---\ntitle: AI and CLI\n---\n# Other", "AI and CLI"),
@@ -424,6 +490,26 @@ fn category_display_names_use_the_pinned_index() {
         let gid = graph.refresh(DATE, || Ok(())).unwrap().manifest.generation;
         assert_eq!(store.category_titles(&id).unwrap()["ai-tools"], expected);
         assert_eq!(graph.category_titles(&gid).unwrap()["ai-tools"], expected);
+        assert_eq!(
+            store.folder_titles(&id).unwrap()["ai-tools/sub"],
+            "Nested title"
+        );
+        assert_eq!(
+            graph.folder_titles(&gid).unwrap()["ai-tools/sub"],
+            "Nested title"
+        );
+        assert!(
+            !store
+                .category_titles(&id)
+                .unwrap()
+                .contains_key("ai-tools/sub")
+        );
+        assert!(
+            !graph
+                .category_titles(&gid)
+                .unwrap()
+                .contains_key("ai-tools/sub")
+        );
         if let Some(previous) = old.as_deref() {
             assert_eq!(
                 store.category_titles(previous).unwrap()["ai-tools"],

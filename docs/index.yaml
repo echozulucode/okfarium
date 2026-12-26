@@ -65,3 +65,6 @@ documents:
     purpose: Signed release, exact package verification and publication evidence
   - path: releases/0.2.0.md
     purpose: User-facing changes since 0.1.9
+
+  - path: library-reader-work-package.md
+    purpose: Next Desktop work package for refresh, evidence reader, sorting and deferred grouped/paged browsing

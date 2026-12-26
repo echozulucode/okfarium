@@ -78,3 +78,13 @@ The extracted Windows NSIS binaries passed the WebView2 smoke without Node on PA
 
 - Windows 0.1.1 NSIS SHA-256: c399e45fdee395985e6f3e4403256ea4f6e676339d47c4ccc10491dc0f679357
 - Ubuntu 0.1.1 DEB SHA-256: b23645ec0f4bd24fa74ca1068180a9c4a379264dffde8fee34afa44a18b46bc1
+
+
+## 2026-12-23: Library freshness and reader UX review (v0.2.0)
+
+Source inspection at 208141d (release source 02b28a7); new user observations confirmed by named code paths in OKF-I027–I033. Existing 100-root/50,045-concept Windows benchmark is documented in library-scale-plan.md; cold 280.849s is not a warm change-check measurement. Direct isolated MarkdownIt (same version/settings as desktop reader, no application or files modified) rendered synthetic `The measured value is 7.[^lab]` and `[^lab]: Bench report` as literal paragraphs rather than linked footnotes. Actual interactive UI not rerun. Research library's authored study pages use an optional x-research-claims profile and custom doc: locators, neither is a core OKF claim field. No original source content is copied into this product repository.
+
+Primary references consulted for the design:
+- [OKF v0.3 specification §5.1–5.5](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md): distinguish source identity, optional credibility signals, stable footnote attribution, independently recorded verification and lifecycle; source records can also describe a non-navigable scope. Renderer choice does not define conformance or truth.
+- [SQLite row-value scrolling queries](https://www.sqlite.org/rowvalue.html): offset scanning grows with offset; keyset query can resume on ordered keys. Current computed score and per-root merge still need qualification; not a benchmark for this application.
+- [Intersection Observer API](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API) and [CSS containment](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Using): sentinel loading and offscreen layout reduction are options, not automatic bounds on retained DOM or IPC. Test shipped WebView2 and WebKitGTK rather than assume identical performance or focus behavior.

@@ -3,6 +3,7 @@
 mod catalog;
 mod large_graph;
 mod projector;
+mod refresh;
 mod registry;
 mod setup;
 mod updater;
@@ -98,16 +99,123 @@ async fn refresh_bundle(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
 ) -> Result<RepoInfo, String> {
-    let root = state.lock().map_err(|e| e.to_string())?.root(repo_id)?;
+    let (root, prior) = {
+        let catalog = state.lock().map_err(|e| e.to_string())?;
+        (catalog.root(repo_id)?, catalog.clone())
+    };
     let refresh_root = root.clone();
     let repo = tauri::async_runtime::spawn_blocking(move || catalog::refresh(&refresh_root))
         .await
         .map_err(|e| e.to_string())??;
     let mut catalog = state.lock().map_err(|e| e.to_string())?;
-    if catalog.root(repo_id)? != root {
+    if catalog.root(repo_id)? != root || !catalog.same_library_snapshot(&prior, Some(repo_id)) {
         return Err("The bundle selection changed during refresh.".into());
     }
+    if catalog.capture_complete_for(repo_id)? && !repo.capture_complete() {
+        return Err("Refresh was incomplete; previous complete view kept.".into());
+    }
     catalog.insert(repo)
+}
+
+#[derive(Default)]
+struct RefreshJobs {
+    epoch: AtomicU64,
+    gate: Mutex<()>,
+}
+
+#[derive(serde::Serialize)]
+struct RefreshReply {
+    repo: Option<RepoInfo>,
+    state: refresh::State,
+    note: Option<String>,
+}
+
+/// Check exactly an open root or a saved root that could not previously open.
+/// The path option is never a new registration or an assistant access grant.
+#[tauri::command]
+async fn check_bundle_refresh(
+    app: tauri::AppHandle,
+    jobs: State<'_, Arc<RefreshJobs>>,
+    repo_id: Option<usize>,
+    saved_path: Option<PathBuf>,
+    force: bool,
+) -> Result<RefreshReply, String> {
+    let jobs = Arc::clone(jobs.inner());
+    let ticket = jobs.epoch.load(Ordering::SeqCst);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _gate = jobs.gate.lock().map_err(|e| e.to_string())?;
+        let current = || jobs.epoch.load(Ordering::SeqCst) == ticket;
+        if !current() {
+            return Err("Refresh canceled.".into());
+        }
+        let state = app.state::<Mutex<Catalog>>();
+        let profile = app.state::<BundleProfile>();
+        let (root, before_generation, existing_id, prior) = {
+            let catalog = state.lock().map_err(|e| e.to_string())?;
+            match (repo_id, saved_path) {
+                (Some(id), None) => (
+                    catalog.root(id)?,
+                    catalog.generation_for(id)?,
+                    Some(id),
+                    catalog.clone(),
+                ),
+                (None, Some(path)) if profile.registry()?.roots()?.contains(&path) => {
+                    if let Some(id) = catalog.id_for_root(&path) {
+                        (path, catalog.generation_for(id)?, Some(id), catalog.clone())
+                    } else {
+                        (path, None, None, catalog.clone())
+                    }
+                }
+                _ => return Err("Choose an open or saved bundle.".into()),
+            }
+        };
+        let outcome = refresh::check(&root, before_generation.as_deref(), force, current)?;
+        if !current() {
+            return Err("Refresh canceled.".into());
+        }
+        let mut changed = None;
+        if let Some(repo) = outcome.repo {
+            // Bind the result to the same approved root and current catalog entry.
+            if repo.root() != root {
+                return Err("Bundle location changed during refresh.".into());
+            }
+            let mut catalog = state.lock().map_err(|e| e.to_string())?;
+            if let Some(id) = existing_id {
+                if catalog.root(id)? != root || !catalog.same_library_snapshot(&prior, Some(id)) {
+                    return Err("Bundle changed while refreshing; retry.".into());
+                }
+                if catalog.capture_complete_for(id)? && !repo.capture_complete() {
+                    return Err("Refresh was incomplete; previous complete view kept.".into());
+                }
+                if before_generation.is_none() || repo.generation() != before_generation {
+                    changed = Some(catalog.insert(repo)?);
+                }
+            } else {
+                if !profile.registry()?.roots()?.contains(&root) {
+                    return Err("Bundle was removed while refreshing.".into());
+                }
+                changed = Some(catalog.insert(repo)?);
+            }
+        }
+        if changed.is_some()
+            && let Some(report) = profile.report.lock().map_err(|e| e.to_string())?.as_mut()
+        {
+            report.unavailable.retain(|path| path != &root);
+            report.reasons.remove(&root);
+        }
+        Ok(RefreshReply {
+            repo: changed,
+            state: outcome.state,
+            note: outcome.note,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn cancel_bundle_refresh(jobs: State<'_, Arc<RefreshJobs>>) {
+    jobs.epoch.fetch_add(1, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -241,12 +349,58 @@ async fn search(
 }
 
 #[tauri::command]
+async fn search_library_page(
+    state: State<'_, Mutex<Catalog>>,
+    jobs: State<'_, Arc<SearchJobs>>,
+    pager: State<'_, Arc<Mutex<catalog::LibraryPager>>>,
+    query: String,
+    repo_id: Option<usize>,
+    grouped: bool,
+    cursor: Option<String>,
+    limit: usize,
+) -> Result<catalog::LibraryPage, String> {
+    let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    let jobs = Arc::clone(jobs.inner());
+    let pager = Arc::clone(pager.inner());
+    let ticket = jobs.newest.fetch_add(1, Ordering::SeqCst) + 1;
+    let snapshot = catalog.clone();
+    let page = tauri::async_runtime::spawn_blocking(move || {
+        let _gate = jobs.gate.lock().map_err(|e| e.to_string())?;
+        let current = || jobs.newest.load(Ordering::SeqCst) == ticket;
+        if !current() {
+            return Err("Search superseded.".into());
+        }
+        pager.lock().map_err(|e| e.to_string())?.page(
+            &catalog,
+            &query,
+            repo_id,
+            grouped,
+            cursor.as_deref(),
+            limit,
+            current,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !state
+        .lock()
+        .map_err(|e| e.to_string())?
+        .same_library_snapshot(&snapshot, repo_id)
+    {
+        return Err("Library changed; restart the search.".into());
+    }
+    Ok(page)
+}
+
+#[tauri::command]
 async fn read_page(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
     path: String,
+    expected_generation: Option<String>,
 ) -> Result<String, String> {
     let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    check_reader_generation(&catalog, repo_id, expected_generation.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         catalog
             .read(repo_id, &path)
@@ -260,11 +414,28 @@ async fn read_page(
 async fn bundle_pages(
     state: State<'_, Mutex<Catalog>>,
     repo_id: usize,
+    expected_generation: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let catalog = state.lock().map_err(|e| e.to_string())?.clone();
+    check_reader_generation(&catalog, repo_id, expected_generation.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || catalog.page_identities(repo_id))
         .await
         .map_err(|e| e.to_string())?
+}
+
+// A startup check can publish between the two parallel reader requests.
+// Reject a stale generation rather than combining its body with new links.
+fn check_reader_generation(
+    catalog: &Catalog,
+    repo_id: usize,
+    expected: Option<&str>,
+) -> Result<(), String> {
+    if let Some(expected) = expected
+        && catalog.generation_for(repo_id)?.as_deref() != Some(expected)
+    {
+        return Err("Bundle changed while opening the article; retry.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -577,6 +748,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(catalog))
         .manage(Arc::new(SearchJobs::default()))
+        .manage(Arc::new(RefreshJobs::default()))
+        .manage(Arc::new(Mutex::new(catalog::LibraryPager::default())))
         .manage(Mutex::new(large_graph::Layouts::default()))
         .setup(|app| {
             app.manage(BundleProfile::new());
@@ -605,7 +778,10 @@ fn main() {
             forget_repo,
             forget_unavailable,
             refresh_bundle,
+            check_bundle_refresh,
+            cancel_bundle_refresh,
             search,
+            search_library_page,
             read_page,
             load_graph,
             build_bundle_graph,

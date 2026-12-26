@@ -169,3 +169,220 @@ issues:
     trace_link: ../features/access_bundles_from_an_assistant.feature
     status: resolved
     next_action: Keep live revocation, paging and corrupt-profile tests in both index modes.
+
+  - id: OKF-I020
+    title: Indexed facts, health and links carry no freshness mark on the command line
+    observed: 'With --indexed, the facts, health and links commands return the report as it is (native/src/main.rs:253-254). Other indexed answers set freshness to not-verified, and the MCP server adds it for the same three reports (native/src/mcp.rs:532).'
+    expected: 'Every answer from a saved index says that its freshness was not verified.'
+    trace_link: ../features/automate_bundle_workflows.feature
+    status: open
+    next_action: 'Add the mark to the three commands, or record why they differ.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I021
+    title: bundle_health refuses a wrong asOf date only after the index is built
+    observed: 'asOf is read inside the report (native/src/mcp.rs:413-421), after store.ensure has opened and built the index (native/src/mcp.rs:500-508). It is missing from the early argument checks (native/src/mcp.rs:455-478), and the comment there promises the opposite.'
+    expected: 'A malformed argument is refused before any capture starts.'
+    trace_link: ../features/access_bundles_from_an_assistant.feature
+    status: open
+    next_action: 'Check asOf together with the other arguments.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I022
+    title: Without an index, MCP reads the whole folder before it checks most arguments
+    observed: 'In no-index mode bundle.direct() captures the bundle first (native/src/mcp.rs:535). The query, path, offset and limit are checked after that (native/src/mcp.rs:536-556). Version 0.1.8 did this too.'
+    expected: 'Both modes check the arguments first.'
+    trace_link: ../features/access_bundles_from_an_assistant.feature
+    status: open
+    next_action: 'Run the early checks in both modes.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I023
+    title: The large graph view does not say that files were left out
+    observed: 'The small graph adds the text "Some bundle items were not included". For a tiled graph renderGraph returns earlier with an empty information line (desktop/ui/app.js:340-354), and desktop/ui/tiled-graph.js does not read the capture status. The bundle list does show the left-out files.'
+    expected: 'Both graph views say when the graph is incomplete.'
+    trace_link: ../features/large_graph_scale.feature
+    status: open
+    next_action: 'Show the notice for the tiled graph as well.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I024
+    title: A search with accented letters can find a page but show no text from it
+    observed: 'The query is folded without accents (native/src/ranking.rs:4-12), but the lines of a page are only changed to lower case before they are compared (native/src/lib.rs:293-311). A search for "café" can match a page and return no line and an empty snippet. The indexed search looks to have the reverse case (native/src/sqlite_index.rs:225-255).'
+    expected: 'A page that matches also shows the matching line.'
+    trace_link: ../features/find_bundle_pages.feature
+    status: open
+    next_action: 'Fold the lines in the same way as the query and add a test.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I025
+    title: A deep bundle without okf_version is refused by Add, the command line and MCP
+    observed: 'Discovery stops early only when the root index names okf_version. Otherwise it walks all folders and returns an error when a folder at level 8 has a subfolder (native/src/discovery.rs:94-174). Reading the bundle has no such limit. The advice to choose a narrower folder does not help when the folder is the bundle itself.'
+    expected: 'A valid bundle opens at any depth that the reader supports, or the message names the depth limit.'
+    trace_link: ../features/local_bundle_library.feature
+    status: open
+    next_action: 'Decide if discovery should stop quietly at the depth limit.'
+    history:
+      - 2026-12-23: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I026
+    title: Some documents still describe the state before 0.2.0
+    observed: 'Outdated documents, not a fault in the program. executive-overview.md:47 says that an offline installer exists, but 0.2.0 has none (release-0.2.0.md). roadmap.md:64 and the next action of OKF-I005 ask for four receipts, where the release record names three. architecture-overview.md describes 0.1.8 at e29f39d: line 48 gives the saved library as one JSON file, and line 60 says that search finds any part of a word. The 0.1.6 file name in desktop-installers.md is already part of OKF-I013.'
+    expected: 'Current documents describe 0.2.0, or say clearly which version they describe.'
+    trace_link: release-0.2.0.md
+    status: open
+    next_action: 'Correct the documents together with OKF-I013.'
+    history:
+      - 2026-12-23: Found by reading the documents at 208141d during bundle maintenance.
+
+  - id: OKF-I027
+    title: 'No library-wide refresh from disk'
+    observed: 'The Refresh selected bundle button is hidden on All bundles (desktop/ui/app.js:71); its handler invokes one repo ID (192-203); native refresh_bundle accepts one repo ID (desktop/src-tauri/src/main.rs:97).'
+    expected: 'A visible Refresh all checks all registered/open roots, reports changed, unchanged and unavailable/failed results, preserves prior complete generations and never changes registrations or assistant access.'
+    trace_link: '../features/local_bundle_library.feature'
+    status: resolved
+    next_action: 'Implement OKF-L2.1, using bounded per-root refresh and cancellation; retain selected refresh.'
+    local_status: 'Local optimized Windows Refresh all passed all-root exact refresh, unavailable/reconnected recovery, rejected arbitrary path and prior complete snapshot retention, including no-index.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+
+  - id: OKF-I028
+    title: 'Warm startup restores cached bundles without detecting edits'
+    observed: 'restore_saved_bundles calls catalog::scan (desktop/src-tauri/src/main.rs:441-447), which invokes ensure for ordinary and large stores; both warm ensures return the published generation without recapture (native/src/sqlite_index.rs:132-158; native/src/sqlite_index/graph.rs:224-251).'
+    expected: 'Startup quickly restores saved content, checks for changes in the background and refreshes changed roots when enabled, with honest freshness and stale/error state.'
+    trace_link: '../features/local_bundle_library.feature'
+    status: resolved
+    next_action: 'Implement OKF-L2.2 with metadata inventory, exact verification fallback and existing OKF-3.2 coordination; benchmark warm and changed sources.'
+    local_status: 'Local startup background checks and persistent opt-out passed on optimized Windows; metadata-only check distinguished from exact verification, seven-day freshness receipt TTL, first unknown check may perform full source capture.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+
+  - id: OKF-I029
+    title: 'Reader flattens source metadata into a generic link list'
+    observed: 'desktop/ui/reader.js:125-151 collapses sources into resource/title links and deduplicates by resolved destination. Author, source ID, last_modified, usage window and scope descriptors are not presented as distinct provenance records.'
+    expected: 'Show readable, distinct source records with optional authored metadata, valid navigation, separately identified scope or unavailable resource and related concepts.'
+    trace_link: '../features/read_concept_articles.feature'
+    status: resolved
+    next_action: 'Implement OKF-L2.3; retain safe link resolution and legacy citations. Source asset retrieval remains separate.'
+    local_status: 'Dedicated source cards and safe source navigation verified in offline Chromium and native Windows WebView. Opaque and unsupported resources remain inert; asset retrieval remains separately planned.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+
+  - id: OKF-I030
+    title: 'Reader displays claim footnotes and claim identifiers without attribution UX'
+    observed: 'desktop/ui/reader.js:7,95-132 configures MarkdownIt without footnote support or OKF sources[].id matching. Synthetic render showed raw [^lab] reference and definition. Optional research profile x-research-claims is not interpreted.'
+    expected: 'Keep claim text readable, link citation badges by stable source ID, optionally expand evidence details; report unresolved attribution and unknown extension without loss or false verification.'
+    trace_link: '../features/read_concept_articles.feature'
+    status: resolved
+    next_action: 'Implement OKF-L2.4 after source panel; verify ordinary footnotes, malformed sources, claim profile adapter, source view and navigation.'
+    local_status: 'Compact source-ID citation badges, collapsed technical details, recognized profile marker, unresolved/ordinary notes and raw source fidelity passed browser and native Windows reader fixtures; not all nested footnote syntax is interpreted.'
+    history:
+      - 2026-12-23: 'Synthetic MarkdownIt rendering confirmed raw footnote markup; custom claim profile reviewed. No fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+
+  - id: OKF-I031
+    title: 'Bundle list uses insertion order rather than alphabetical display titles'
+    observed: 'desktop/ui/app.js:28-70 iterates Map and then pending/unavailable registrations; ordering changes with restore/add order.'
+    expected: 'All bundles remains first; accessible bundle names use natural alphabetical order and deterministic ties; pending/unavailable rows retain status and selection.'
+    trace_link: '../features/local_bundle_library.feature'
+    status: resolved
+    next_action: 'Implement in OKF-L2.1; exercise duplicate titles, case, numeric names, filtering, sorting after rename, and unavailable items.'
+    local_status: 'Natural sidebar sort verified in mocked browser and native Windows, including arbitrary opening order and reconnect; category/group sort is deterministic case-folded/numeric.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+
+  - id: OKF-I032
+    title: 'Flat Library cards do not expose bundle/category group hierarchy'
+    observed: 'desktop/ui/app.js:102-133 creates a flat result grid with repeated card category labels; authored category labels already available.'
+    expected: 'Evaluate full-width, collapsible headers in browse mode while maintaining relevance-first query results and existing card/graph color scheme.'
+    trace_link: 'library-reader-work-package.md'
+    status: open
+    next_action: 'Local trial approved; qualify grouped and flat search at full scale and collect owner feedback before release.'
+    local_status: 'Owner liked nested hierarchy. Adjacent refresh/check and Flat/Auto/Grouped icon buttons implemented with default grouped search; native and 860-result browser tests passed. 300-match and 50,045-match grouped/flat comparisons passed; full-scale warm first 671/564 ms and next 87/14 ms (flat/grouped), owner trial pending.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+      - 2026-12-23: 'Owner disliked styled flat headers; requests natural nested hierarchy, title and collapse/expand only, cards indented by depth.'
+      - 2026-12-23: 'Second preview revision rebuilt and qualified with real WebView2 nested folder fixture. No push or release.'
+
+  - id: OKF-I033
+    title: 'Library display stops at 100 items with no way to browse further'
+    observed: 'native/src/sqlite_index.rs:317-357 and native/src/sqlite_index/graph.rs:780-815 limit candidates and body requests; desktop/src-tauri/src/catalog.rs:400-435 globally truncates to 100. desktop/ui/app.js:104 labels First 100 results without next page or total.'
+    expected: 'Evaluate bounded paging and virtualized grid that can reach all matches, preserve rankings and reader back position, and handle refresh without duplicate/missing results.'
+    trace_link: 'library-reader-work-package.md'
+    status: open
+    next_action: 'Full synthetic scale comparison passed; continue owner trial, real-corpus refresh and release qualification; retain bounded page/DOM and restart semantics.'
+    local_status: '300 exact matching results in both modes, 860-card browser fixture passed. Full 50,045-match comparison passed with total counts, 300 unique sampled results per mode and separate 500 flat traversal; not exhaustive. Owner trial and release qualification pending.'
+    history:
+      - 2026-12-23: 'Owner reported the gap; source inspection confirmed the current behavior. Planning only; no fix implemented.'
+      - 2026-12-23: 'Owner approved local work-package trial; implemented and qualified locally. No push or release.'
+      - 2026-12-23: 'Full 50,045-concept test ended before metrics: WebView target closed after restore progress reached 99 of 100. No conclusion on latency or cause. Revised grouping layout requires fresh qualification.'
+
+  - id: OKF-I034
+    title: Collapsing a very large Library group can require repeated Load more to reach the next group
+    observed: Group rows appear when their first matching entry is loaded; collapsing an already-loaded portion does not skip the remaining pages in that group.
+    expected: A user can jump directly to a different group or reopen a large collapsed group without repeatedly fetching hidden cards.
+    trace_link: library-reader-work-package.md
+    status: open
+    next_action: Evaluate a compact group navigator and group-range cursor with independent lazy loading during the local trial. Do not compromise completeness or rank semantics.
+    history:
+      - 2026-12-23: Identified during independent prototype review; current group collapse and Load more controls remain functional.
+
+  - id: OKF-I035
+    title: Deep Library scroll anchor may reset after a source generation changes
+    observed: Normal reader Back restores the exact selection and focus. If a source refresh invalidates the cursor, the first refreshed page can recover an anchor only when that page contains the prior entry.
+    expected: Preserve an existing deep result anchor after an unrelated refresh when practical, otherwise explicitly explain and restart the current query.
+    trace_link: library-reader-work-package.md
+    status: open
+    next_action: Evaluate generation-bound seek by stable root and path; test removed and reordered result behavior without duplicate or missing cards.
+    history:
+      - 2026-12-23: Local prototype limitation; normal same-generation navigation verified.
+
+  - id: OKF-I036
+    title: 'Links to existing files that are not Markdown are reported as unresolved'
+    observed: 'Capture keeps only .md files and does not record the names of other files (native/src/lib.rs:140-145). The link check looks only in that list (native/src/review.rs:564-568, 256-309), so a link to an existing PDF or CSV file gets link.unresolved, "Link target is absent from supplied files" (review.rs:862-870). The same happens for a local file in resource or sources. The user gets a warning for a correct link and cannot tell it from a broken one. It is an advisory, so it does not change the pass or fail result.'
+    expected: 'A link to a file that exists is not reported as unresolved, or the message says that only Markdown files are checked.'
+    trace_link: ../features/review_bundle_quality.feature
+    status: open
+    next_action: 'Record the names of other files during capture, or change the message.'
+    history:
+      - 2026-12-24: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I037
+    title: 'A dated log section with sub-headings fails the bundle with a misleading message'
+    observed: 'For each date heading in log.md the review looks for a list before the next heading of any level (native/src/review.rs:803-813). If the list stands under a sub-heading such as "### Added", the rule okf.log.entries reports "Dated log section has no list of changes". It is a conformance finding, so the whole bundle gets the status fail and exit code 1 (review.rs:1003-1013, native/src/main.rs:321-326). A list directly under the date, before the sub-heading, avoids it.'
+    expected: 'The message names the sub-heading, or the form is accepted. OKF 0.1 and 0.2 describe the log as a flat list, so refusing it may be right.'
+    trace_link: ../native/src/review.rs
+    status: open
+    next_action: 'Owner decides whether to accept sub-headings or only to change the message.'
+    history:
+      - 2026-12-24: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I038
+    title: 'A symbolic link to a file that is not Markdown makes the whole capture incomplete'
+    observed: 'This is about a symbolic link or junction in the folder, not a link in a page. Capture checks for such a link before it checks the file extension (native/src/lib.rs:130-145), so a linked picture counts as omitted Markdown. The review then gives "incomplete_capture", no verdict and exit code 1 (native/src/review.rs:1003-1013, native/src/main.rs:321-326). If a complete index exists, a refresh is refused and the old pages stay (native/src/sqlite_index.rs:457-462). The large index has the same order (native/src/sqlite_index/graph.rs:1037-1055) and the same refusal (graph.rs:339-342).'
+    expected: 'Only links that can hide Markdown pages make a capture incomplete.'
+    trace_link: ../native/src/lib.rs
+    status: open
+    next_action: 'Check the extension of a linked file before it is counted as left out. Keep the rule for linked folders.'
+    history:
+      - 2026-12-24: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.
+
+  - id: OKF-I039
+    title: 'Large bundles in Desktop leave out log files and Markdown files without a type and do not say so'
+    observed: 'For a large bundle in Desktop, only pages of the graph are put in the page and search tables (native/src/sqlite_index/graph.rs:416-433). Log files and files without a type are not graph pages (native/src/review.rs:361-367). So they are missing from the page count, the search and the reader (graph.rs:780-866, desktop/src-tauri/src/catalog.rs:183-212, 593-601), and they are not in the list of left-out files. In a normal bundle the same files are counted, found and readable (native/src/sqlite_index.rs:533-555). It starts above 4,000 Markdown files, 16 MiB of Markdown or 20,000 folder entries. It also starts for a smaller bundle with a left-out file after its large graph was opened once, which needs more than 600 files or 6,500 links (catalog.rs:157-181, 541-547, 621-625; desktop/src-tauri/src/main.rs:112-147).'
+    expected: 'The files are readable and counted as in a normal bundle, or Desktop says how many are left out.'
+    trace_link: ../native/src/sqlite_index/graph.rs
+    status: open
+    next_action: 'Show the log_files and other_files counts from the manifest, or index these files too.'
+    history:
+      - 2026-12-24: Found by reading the code at 208141d (0.2.0) during bundle maintenance. Not reproduced.

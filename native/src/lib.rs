@@ -417,11 +417,21 @@ pub fn read_bounded(path: &Path, max: usize) -> Result<String> {
         .map(str::to_owned)
         .unwrap_or(data))
 }
-/// Only the first directory defines a category. Its index supplies a display label.
+/// Only the first directory defines a graph category. Its index supplies a display label.
 pub fn category_title(path: &str, raw: &str) -> Option<(String, String)> {
-    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
     let key = path.strip_suffix("/index.md")?;
     if key.is_empty() || key.contains('/') {
+        return None;
+    }
+    folder_title(path, raw)
+}
+
+/// Every authored folder index may supply a Library tree heading, including
+/// nested folders. Graph category/color semantics remain top-level only.
+pub fn folder_title(path: &str, raw: &str) -> Option<(String, String)> {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let key = path.strip_suffix("/index.md")?;
+    if key.is_empty() {
         return None;
     }
     let (body, fm, _, _) = parse_frontmatter(raw);

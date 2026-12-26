@@ -13,7 +13,7 @@ const graphCache=new Map();
 let tiledSession=null;
 const graphIPC=new Set(['tiles','find','neighbors','evidence','mapGroups','mapPages','refresh']);
 
-const cardKey=e=>JSON.stringify([e.repo_id,e.path]);
+const cardKey=e=>JSON.stringify([repos.get(e.repo_id)?.root??e.repo_id,e.path]);
 const labelType=path=>/(^|\/)index\.md$/i.test(path)?'Index':'Markdown';
 
 function put(tag,value,host,cls){const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=value;host.append(el);return el}
@@ -24,11 +24,17 @@ function applyPanels(){
   $('workspace').classList.toggle('no-'+key,!panels[key]);$(key==='reader'?'reader':'bundles').inert=!panels[key];$(id).setAttribute('aria-pressed',String(panels[key]));
  }
 }
+const naturalNames=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+const exactCompare=(a,b)=>a<b?-1:a>b?1:0;
+const folderLabel=path=>path.split(/[\\/]/).filter(Boolean).at(-1)||path;
+function compareBundleRows(a,b){return naturalNames.compare(a.name,b.name)||exactCompare(a.path.normalize('NFC').toLowerCase(),b.path.normalize('NFC').toLowerCase())||exactCompare(a.path,b.path)||(a.repo?.id??-1)-(b.repo?.id??-1)}
 function nav(){
  const n=$('repos'),f=document.createDocumentFragment();
+ const navScroll=n.scrollTop,navKey=n.contains(document.activeElement)?document.activeElement.dataset.navKey:null;
  function row(id,label,count,hint){
   const b=put('button','',f);
-  const icon=put('span',id===null?'▦':'▱',b,'repo-icon');icon.setAttribute('aria-hidden','true');
+  b.dataset.navKey='repo:'+String(id);
+  const icon=put('span',id===null?'▦':'▸',b,'repo-icon');icon.setAttribute('aria-hidden','true');
   put('span',label,b,'repo-name');put('span',count.toLocaleString(),b,'repo-count');b.title=hint;
   b.setAttribute('aria-pressed',String(repoId===id));
   b.onclick=()=>{repoId=id;nav();find()};
@@ -37,39 +43,47 @@ function nav(){
  }
  row(null,'All bundles',[...repos.values()].reduce((total,r)=>total+r.count,0),'Search all open bundles');
  const filter=$('bundleFilter').value.toLowerCase();
- for(const r of repos.values())if(!filter||r.name.toLowerCase().includes(filter)||r.root.toLowerCase().includes(filter)){
-  row(r.id,r.name,r.count,r.root+(r.generation?" | Cached snapshot. Refresh to check disk.":"")+(r.skipped?' · '+r.skipped+' entries could not be included':''));
-  if(r.notice)put('small',r.notice,f,'bundle-notice');
-  if(r.skipped){
-   const details=put('details','',f,'bundle-notice');
-   put('summary','Incomplete capture · '+r.skipped+' omitted',details);
-   for(const item of r.omissions)put('div',item.path+' · '+item.reason,details);
+ const rows=[...repos.values()].map(repo=>({kind:'open',repo,name:repo.name,path:repo.root}));
+ rows.push(...pendingRoots.map(path=>({kind:'pending',path,name:folderLabel(path)})));
+ rows.push(...unavailable.map(path=>({kind:'unavailable',path,name:folderLabel(path)})));
+ const openedPaths=new Set(rows.filter(r=>r.kind==='open').map(r=>r.path));
+ const pendingPaths=new Set(pendingRoots);
+ for(const item of rows.sort(compareBundleRows)){
+  if(item.kind!=='open'&&(openedPaths.has(item.path)||(item.kind==='unavailable'&&pendingPaths.has(item.path))))continue;
+  if(filter&&!item.name.toLowerCase().includes(filter)&&!item.path.toLowerCase().includes(filter))continue;
+  if(item.kind==='open'){
+   const r=item.repo;
+   row(r.id,r.name,r.count,r.root+' | '+freshnessLabel(r.root,r.generation)+(r.skipped?' · '+r.skipped+' entries could not be included':''));
+   const freshness=bundleFreshness.get(r.root);
+   if(freshness?.key==='failed')put('small',freshness.label,f,'bundle-notice refresh-check-error');
+   if(r.notice)put('small',r.notice,f,'bundle-notice');
+   if(r.skipped){
+    const details=put('details','',f,'bundle-notice');
+    put('summary','Incomplete capture · '+r.skipped+' omitted',details);
+    for(const omission of r.omissions)put('div',omission.path+' · '+omission.reason,details);
+   }
+  }else{
+   const block=put('div','',f,'unavailable-bundle');
+   const text=put('span',item.name,block,'repo-name');text.title=item.path;
+   if(item.kind==='pending')put('small','Opening saved bundle.',block);
+   else{
+    put('small',restoreReasons.get(item.path)||'Folder unavailable',block);
+    const button=put('button','Forget',block);
+    button.dataset.navKey='unavailable:'+item.path;
+    const freshness=bundleFreshness.get(item.path);if(freshness?.note)block.title=freshness.note;
+    button.setAttribute('aria-label','Forget unavailable bundle '+text.textContent);
+    button.disabled=restoring||forgetting||refreshing;
+    button.onclick=()=>void forgetBundle({path:item.path});
+    bindBundleMenu(block,{path:item.path});
+   }
   }
  }
- let forget=$('forgetBundle');forget.hidden=repoId===null;forget.disabled=restoring||refreshing||forgetting;
- for(const path of pendingRoots){
-  if(filter&&!path.toLowerCase().includes(filter))continue;
-  const item=put('div','',f,'unavailable-bundle');
-  put('span',path.split(/[\\/]/).filter(Boolean).at(-1)||path,item,'repo-name').title=path;
-  put('small','Opening saved bundle…',item);
- }
- for(const path of unavailable){
-  if(filter&&!path.toLowerCase().includes(filter))continue;
-  const item=put('div','',f,'unavailable-bundle');
-  const parts=path.split(/[\\/]/).filter(Boolean);
-  const text=put('span',parts.at(-1)||path,item,'repo-name');text.title=path;
-  put('small',restoreReasons.get(path)||'Folder unavailable',item);
-  const button=put('button','Forget',item);
-  button.setAttribute('aria-label','Forget unavailable bundle '+text.textContent);
-  button.disabled=restoring||forgetting||refreshing;
-  button.onclick=()=>void forgetBundle({path});
-  bindBundleMenu(item,{path});
- }
  n.replaceChildren(f);
+ n.scrollTop=navScroll;if(navKey)[...n.querySelectorAll('[data-nav-key]')].find(el=>el.dataset.navKey===navKey)?.focus({preventScroll:true});
  document.querySelector('#bundles .panel-note').hidden=!!(repos.size||unavailable.length||pendingRoots.length);
  $('scope').textContent=repos.get(repoId)?.name||'All bundles';
  $('refreshBundle').hidden=repoId===null;
- $('refreshBundle').disabled=refreshing||forgetting;
+ syncRefreshControls();
 }
 function empty(host,icon,title,description){const cell=put('div','',host,'empty-state');put('span',icon,cell,'empty-glyph').setAttribute('aria-hidden','true');put('h2',title,cell);put('p',description,cell);return cell}
 const cardSentences=globalThis.Intl?.Segmenter?new Intl.Segmenter(undefined,{granularity:'sentence'}):null;
@@ -97,45 +111,285 @@ function markCardText(node, text, query){
  }
  node.append(document.createTextNode(text.slice(last)));
 }
-async function find(){
- const id=++request,query=$('query').value;
- try{
-  const entries=await invoke('search',{query,repoId});if(id!==request)return;
-  $('resultsCount').textContent=entries.length===100?'First 100 results':entries.length+(entries.length===1?' result':' results');
-  if(restoring&&repoId===null&&pendingRoots.length)$('resultsCount').textContent+=' · '+pendingRoots.length+' opening';
-  const f=document.createDocumentFragment();
-  if(restoring&&!repos.size&&pendingRoots.length){empty(f,'…','Opening saved bundles','Available bundles will appear as their indexes are opened.');}
-  else if(!repos.size){const e=empty(f,'▤','No bundles yet','Add a local OKF bundle to browse and search its pages.');const b=put('button','Add your first bundle',e,'add');b.onclick=()=>$('add').click()}
-  else if(!entries.length)empty(f,'⌕','No matching pages','Try another search or choose All bundles.');
-  for(const e of entries){
-   const b=put('button','',f,'card');b.dataset.key=cardKey(e);b.setAttribute('aria-pressed',String(current&&cardKey(current)===cardKey(e)||false));
-   const key=bundleCategory.key(e.path);
-   b.style.setProperty('--category',bundleCategory.color(key));
-   const body=put('div','',b,'card-body');
-   const category=put('span',bundleCategory.name(key,repos.get(e.repo_id)?.categories),body,'card-category');
-   category.title=category.textContent;
-   const title=put('span','',body,'card-title');
-   markCardText(title,e.title,query);
-   const tags=e.tags||[];
-   if(tags.length){
-    const list=put('div','',body,'card-tags');list.title=tags.join(', ');
-    for(const tag of tags.slice(0,3)){
-     const chip=put('span','',list,'card-tag');markCardText(chip,tag,query);
-    }
-    if(tags.length>3)put('span','+'+(tags.length-3),list,'card-extra');
-   }
-   const excerpt=cardPreview(e.snippet,e.matched?query.trim():'');
-   if(excerpt){
-    const snip=put('span','',body,'card-snippet');snip.title=excerpt;
-    markCardText(snip,excerpt,e.matched?query:'');
-   }
-   const location=repoId===null?e.repo:e.path.split('/').at(-1);
-   put('span',location,body,'card-path');
-   b.title=e.repo+' / '+e.path+(e.line?':'+e.line:'');b.onclick=()=>open(e);
-  }
-  $('results').replaceChildren(f);$('resultScroll').scrollTop=0;
- }catch(err){if(id===request)status(String(err),true)}
+// The paging cursor belongs to one backend query snapshot. Only lightweight card data
+// and group metadata are retained here; the WebView mounts a bounded row window.
+const pageLimit=75, cardHeight=158, groupHeight=30, rowGap=10, sidePadding=14, groupIndent=18;
+const groupedSetting='okfarium.layout.group-results';
+let librarySearch=null,libraryFrame=0,libraryBack=null,libraryWidth=0;
+const collapsedLibraryGroups=new Set();
+let groupingMode='grouped';
+function groupedResults(query){return groupingMode==='grouped'||(groupingMode==='auto'&&!query.trim())}
+function makeCard(e,query){
+ const frag=document.createDocumentFragment(),b=put('button','',frag,'card');
+ b.dataset.key=cardKey(e);b.setAttribute('aria-pressed',String(current&&cardKey(current)===cardKey(e)||false));
+ const key=bundleCategory.key(e.path);
+ b.style.setProperty('--category',bundleCategory.color(key));
+ const body=put('div','',b,'card-body');
+ const category=put('span',bundleCategory.name(key,repos.get(e.repo_id)?.categories),body,'card-category');
+ category.title=category.textContent;
+ const title=put('span','',body,'card-title');markCardText(title,e.title,query);
+ const tags=e.tags||[];
+ if(tags.length){
+  const list=put('div','',body,'card-tags');list.title=tags.join(', ');
+  for(const tag of tags.slice(0,3)){const chip=put('span','',list,'card-tag');markCardText(chip,tag,query)}
+  if(tags.length>3)put('span','+'+(tags.length-3),list,'card-extra');
+ }
+ const excerpt=cardPreview(e.snippet,e.matched?query.trim():'');
+ if(excerpt){const snip=put('span','',body,'card-snippet');snip.title=excerpt;markCardText(snip,excerpt,e.matched?query:'')}
+ const location=repoId===null?e.repo:e.path.split('/').at(-1);
+ put('span',location,body,'card-path');
+ b.title=e.repo+' / '+e.path+(e.line?':'+e.line:'');b.onclick=()=>void open(e);
+ return b;
 }
+function libraryGroupKey(state,key){return (state.scope===null?'all':repos.get(state.scope)?.root||String(state.scope))+'\0'+key}
+function firstVisibleLibraryAnchor(){
+ const s=librarySearch,scroll=$('resultScroll');
+ if(!s?.rows?.length)return null;
+ const row=s.rows.find(r=>r.y+r.height>=scroll.scrollTop);
+ if(!row)return null;
+ return {key:row.key,offset:scroll.scrollTop-row.y};
+}
+function libraryScrollToAnchor(anchor){
+ if(!anchor||!librarySearch)return false;
+ const row=librarySearch.rows.find(r=>r.key===anchor.key);
+ if(!row)return false;
+ $('resultScroll').scrollTop=Math.max(0,row.y+anchor.offset);
+ return true;
+}
+function makeLibraryRows(s){
+ const width=$('results').clientWidth||$('resultScroll').clientWidth||libraryWidth||600;
+ libraryWidth=width;
+ const min=Number($('density').value)||190;
+ const rows=[],keys=new Map(),focusKeys=[];
+ let y=sidePadding;
+ // On narrow viewports or unusually deep paths, preserve at least one readable card.
+ const indentFor=depth=>Math.min(depth*groupIndent,Math.max(0,width-2*sidePadding-Math.min(min,Math.max(1,width-2*sidePadding))));
+ const columnsFor=depth=>Math.max(1,Math.min(24,Math.floor((Math.max(1,width-2*sidePadding-indentFor(depth))+rowGap)/(min+rowGap))));
+ function row(key,type,items,group,depth){
+  const height=type==='group'?groupHeight:cardHeight;
+  const r={key,type,items,group,height,y,index:rows.length,depth,indent:indentFor(depth),cols:columnsFor(depth)};rows.push(r);y+=height+rowGap;
+  if(type==='group'){keys.set(key,{row:r,column:0});focusKeys.push(key)}
+  else items.forEach((entry,column)=>{const k=cardKey(entry);keys.set(k,{row:r,column});focusKeys.push(k)});
+ }
+ function cards(items,depth=0){const cols=columnsFor(depth);for(let i=0;i<items.length;i+=cols){const chunk=items.slice(i,i+cols);row('row:'+cardKey(chunk[0]),'cards',chunk,null,depth)}}
+ if(s.grouped){
+  const emitted=new Set();
+  let groupKey=null,items=[];
+  const flush=()=>{
+   if(!items.length)return;
+   const chain=[];
+   let group=s.groups.get(groupKey);
+   while(group){chain.push(group);group=group.parent_key===null?undefined:s.groups.get(group.parent_key)}
+   let visible=true;
+   for(const g of chain.reverse()){
+    const k=libraryGroupKey(s,g.key);
+    if(!emitted.has(k)){row('header:'+k,'group',[],g,g.depth);emitted.add(k)}
+    if(collapsedLibraryGroups.has(k)){visible=false;break}
+   }
+   if(visible)cards(items,chain.length?chain.at(-1).depth+1:0);
+   items=[];
+  };
+  // The backend orders direct folder hits first, then sibling subtrees, so a
+  // continuation may add another child of a header emitted on a previous page.
+  for(const entry of s.entries){
+   if(items.length&&groupKey!==entry.group_key)flush();
+   groupKey=entry.group_key;items.push(entry);
+  }
+  flush();
+ }else cards(s.entries);
+ s.rows=rows;s.keys=keys;s.focusKeys=focusKeys;s.cols=columnsFor(0);
+ $('results').style.height=rows.length?Math.max(0,y-rowGap+sidePadding)+'px':'auto';
+}
+
+function libraryNodeKey(node){return node?.dataset?.key||node?.dataset?.groupKey}
+function makeLibraryRow(s,row){
+ const node=document.createElement('div');node.className='library-row';node.dataset.rowKey=row.key;node.dataset.depth=String(row.depth);
+ node.style.top=row.y+'px';node.style.height=row.height+'px';
+ node.style.setProperty('--library-indent',row.indent+'px');node.style.setProperty('--library-columns',String(row.cols));
+ if(row.type==='cards'){for(const entry of row.items)node.append(makeCard(entry,s.query))}
+ else{
+  const group=row.group,key=libraryGroupKey(s,group.key),collapsed=collapsedLibraryGroups.has(key);
+  node.classList.add('library-group-row');
+  const heading=document.createElement('h2');heading.className='library-group-heading';heading.setAttribute('aria-level',String(group.depth+2));
+  const button=put('button','',heading,'library-group-toggle');button.dataset.groupKey=row.key;button.setAttribute('aria-expanded',String(!collapsed));
+  put('span',collapsed?'▸':'▾',button,'library-chevron').setAttribute('aria-hidden','true');
+  const label=put('span',group.label,button,'library-group-label');label.title=group.label;
+  button.onclick=()=>{if(librarySearch!==s)return;const anchor={key:row.key,offset:$('resultScroll').scrollTop-row.y};
+   if(collapsedLibraryGroups.has(key)){collapsedLibraryGroups.delete(key);s.pauseAuto=false;rebuildLibraryLayout(s,anchor,row.key)}
+   else{collapsedLibraryGroups.add(key);rebuildLibraryLayout(s,anchor,row.key);void continuePastCollapse(s)}
+  };
+  node.append(heading);
+ }
+ return node;
+}
+async function continuePastCollapse(s){
+ if(s.collapseLoading||s.loading||librarySearch!==s)return;
+ s.collapseLoading=true;
+ const scroll=$('resultScroll'),nearEnd=()=>scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-300;
+ try{
+  // A collapsed subtree may still own the next cursor. Advance at most three
+  // ordinary pages automatically, never skip data that expansion needs.
+  for(let i=0;i<3&&librarySearch===s&&s.id===request&&s.cursor&&!s.error&&view==='library'&&nearEnd();i++){
+   if(!await loadLibraryPage(s))break;
+  }
+ }finally{if(librarySearch===s){s.pauseAuto=nearEnd();s.collapseLoading=false}}
+}
+
+function renderLibraryWindow(){
+ const s=librarySearch,grid=$('results'),scroll=$('resultScroll');if(!s||!s.rows?.length||view!=='library')return;
+ const top=scroll.scrollTop,bottom=top+Math.max(scroll.clientHeight,180),over=cardHeight*2;
+ const focusedKey=libraryNodeKey(document.activeElement),focused=s.keys.get(focusedKey)?.row;
+ const wanted=[];
+ // The initial small view keeps all items reachable by typical keyboard automation.
+ // After the first page, mount a viewport slice plus bounded overscan.
+ if(s.entries.length<=pageLimit)wanted.push(...s.rows);
+ else{
+  let lo=0,hi=s.rows.length;
+  while(lo<hi){const m=(lo+hi)>>1;if(s.rows[m].y+s.rows[m].height<top-over)lo=m+1;else hi=m}
+  let cards=0;
+  for(let i=lo;i<s.rows.length&&s.rows[i].y<=bottom+over;i++){
+   const row=s.rows[i];if(cards+row.items.length>276&&row.y>bottom)break;
+   cards+=row.items.length;wanted.push(row);
+  }
+  if(focused&&!wanted.includes(focused))wanted.push(focused);
+ }
+ wanted.sort((a,b)=>a.index-b.index);
+ const keep=new Set(wanted.map(r=>r.key));
+ for(const [k,node] of s.nodes)if(!keep.has(k)){node.remove();s.nodes.delete(k)}
+ for(const row of wanted){
+  let node=s.nodes.get(row.key);
+  if(!node){node=makeLibraryRow(s,row);s.nodes.set(row.key,node)}
+  // DOM order follows display order, including a retained focused offscreen row.
+  const prior=grid.children[wanted.indexOf(row)];
+  if(node!==prior)grid.insertBefore(node,prior||null);
+ }
+}
+function rebuildLibraryLayout(s,anchor=firstVisibleLibraryAnchor(),focusKey=libraryNodeKey(document.activeElement)){
+ if(librarySearch!==s)return;
+ // Width changes, new pages, and group toggles can alter row boundaries.
+ // Reuse the semantic anchor (first card or header) rather than a raw pixel offset.
+ const oldRow=s.rows?.find(r=>r.key===anchor?.key);
+ const anchorCard=oldRow?.items[0]?cardKey(oldRow.items[0]):null;
+ s.nodes.clear();$('results').replaceChildren();makeLibraryRows(s);
+ if(anchor&&!libraryScrollToAnchor(anchor)&&anchorCard&&s.keys.has(anchorCard)){
+  $('resultScroll').scrollTop=Math.max(0,s.keys.get(anchorCard).row.y+anchor.offset);
+ }
+ renderLibraryWindow();
+ if(focusKey&&s.keys.has(focusKey))focusLibraryKey(focusKey,false);
+}
+function focusLibraryKey(key,scrollInto=true){
+ const s=librarySearch,place=s?.keys.get(key);if(!place)return;
+ const scroll=$('resultScroll'),r=place.row;
+ if(scrollInto){
+  if(r.y<scroll.scrollTop)scroll.scrollTop=r.y-sidePadding;
+  else if(r.y+r.height>scroll.scrollTop+scroll.clientHeight)scroll.scrollTop=r.y+r.height-scroll.clientHeight+sidePadding;
+ }
+ renderLibraryWindow();
+ const row=s.nodes.get(r.key);const node=r.type==='group'?row?.querySelector('button'):row?.children[place.column];node?.focus({preventScroll:true});
+}
+function libraryPageControls(s){
+ if(librarySearch!==s)return;
+ const loaded=s.entries.length,total=s.total;
+ $('resultsCount').textContent=s.total===null?'Searching…':loaded<total?loaded.toLocaleString()+' of '+total.toLocaleString()+' results':total.toLocaleString()+(total===1?' result':' results');
+ if(restoring&&repoId===null&&pendingRoots.length)$('resultsCount').textContent+=' · '+pendingRoots.length+' opening';
+ const actions=$('libraryPageActions'),button=$('loadMoreResults'),note=$('libraryPageStatus');
+ if(!actions||!button||!note)return;
+ actions.hidden=!s.loading&&!s.cursor&&!s.error&&!(loaded&&loaded===total&&total>pageLimit);
+ button.hidden=!s.cursor&&!s.error;button.disabled=s.loading;
+ button.textContent=s.error?'Restart search':'Load more';
+ note.textContent=s.error?'Results could not be continued. Restart to use the current library.':s.loading?'Loading more results…':s.cursor?loaded.toLocaleString()+' of '+total.toLocaleString()+' loaded':'End of results';
+}
+function showEmptyLibrary(s){
+ $('results').style.height='auto';const f=document.createDocumentFragment();
+ if(restoring&&!repos.size&&pendingRoots.length)empty(f,'.','Opening saved bundles','Available bundles will appear as their indexes are opened.');
+ else if(!repos.size){const e=empty(f,'▦','No bundles yet','Add a local OKF bundle to browse and search its pages.');const b=put('button','Add your first bundle',e,'add');b.onclick=()=>$('add').click()}
+ else if(s.error)empty(f,'!','Could not load results','Restart the search to use the current library.');
+ else empty(f,'?','No matching pages','Try another search or choose All bundles.');
+ $('results').replaceChildren(f);
+}
+async function loadLibraryPage(s,first=false){
+ if(librarySearch!==s||s.loading||(!first&&!s.cursor)||s.error)return false;
+ s.loading=true;libraryPageControls(s);
+ try{
+  const page=await invoke('search_library_page',{query:s.query,repoId:s.scope,grouped:s.grouped,cursor:first?null:s.cursor,limit:pageLimit});
+  if(librarySearch!==s||s.id!==request)return false;
+  if(!Array.isArray(page.entries)||!Array.isArray(page.groups)||!Number.isSafeInteger(page.total)||page.total<0)throw new Error('Invalid library page.');
+  if(!first&&page.total!==s.total)throw new Error('Search snapshot changed.');
+  for(const group of page.groups){
+   if(typeof group.key!=='string'||typeof group.label!=='string'||!Number.isSafeInteger(group.depth)||group.depth<0||!(group.parent_key===null||typeof group.parent_key==='string'))throw new Error('Invalid Library folder group.');
+   s.groups.set(group.key,group);
+  }
+  for(const group of page.groups){
+   if(group.parent_key===null?group.depth!==0:s.groups.get(group.parent_key)?.depth!==group.depth-1)throw new Error('Incomplete Library group hierarchy.');
+  }
+  for(const e of page.entries){
+   if(s.grouped&&e.group_key!==null&&!s.groups.has(e.group_key))throw new Error('Missing Library folder group.');
+   const key=cardKey(e);if(s.seen.has(key))throw new Error('Search result repeated.');s.seen.add(key);s.entries.push(e)
+  }
+  if(s.entries.length>page.total||(!page.nextCursor&&s.entries.length!==page.total)||(page.nextCursor&&(!page.entries.length||page.nextCursor===s.cursor)))throw new Error('Incomplete library page.');
+  s.total=page.total;s.cursor=page.nextCursor??null;
+  if(s.entries.length)rebuildLibraryLayout(s,s.anchor??firstVisibleLibraryAnchor());else showEmptyLibrary(s);
+  s.anchor=null;
+  return true;
+ }catch(err){
+  if(librarySearch===s&&s.id===request){s.error=true;s.cursor=null;if(!s.entries.length)showEmptyLibrary(s);status('Library results: '+String(err),true)}
+  return false;
+ }finally{if(librarySearch===s&&s.id===request){s.loading=false;libraryPageControls(s)}}
+}
+async function find(options={}){
+ const id=++request,query=$('query').value,anchor=options?.preserveAnchor?firstVisibleLibraryAnchor():null;
+ if($('state').textContent.startsWith('Library results: '))status();
+ const grid=$('results'),s={id,query,scope:repoId,grouped:groupedResults(query),entries:[],groups:new Map(),seen:new Set(),rows:[],keys:new Map(),nodes:new Map(),focusKeys:[],total:null,cursor:null,loading:false,error:false,anchor};
+ librarySearch=s;grid.classList.add('virtual-library');grid.style.height='auto';grid.replaceChildren();$('resultScroll').scrollTop=0;
+ if(!repos.size){s.total=0;showEmptyLibrary(s);libraryPageControls(s);return}
+ await loadLibraryPage(s,true);
+}
+function libraryWindowSoon(){
+ if(libraryFrame)return;
+ libraryFrame=requestAnimationFrame(()=>{libraryFrame=0;renderLibraryWindow()});
+}
+function libraryScrollChanged(){
+ libraryWindowSoon();
+ const s=librarySearch,scroll=$('resultScroll');
+ const nearEnd=scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-300;
+ if(s&&!nearEnd)s.pauseAuto=false;
+ if(s&&s.id===request&&view==='library'&&s.cursor&&!s.loading&&!s.error&&!s.collapseLoading&&!s.pauseAuto&&nearEnd)void loadLibraryPage(s);
+}
+function libraryResize(){
+ const s=librarySearch;
+ if(!s||view!=='library'||!s.entries.length)return;
+ const width=$('results').clientWidth;
+ if(width&&width!==libraryWidth)rebuildLibraryLayout(s);
+ else libraryWindowSoon();
+}
+$('resultScroll').addEventListener('scroll',libraryScrollChanged,{passive:true});
+new ResizeObserver(libraryResize).observe($('resultScroll'));
+if($('libraryGrouping')){
+ const buttons=[...$('libraryGrouping').querySelectorAll('[data-group-mode]')];
+ const remembered=preference(groupedSetting);
+ if(['auto','grouped','flat'].includes(remembered))groupingMode=remembered;
+ const sync=()=>{for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.groupMode===groupingMode))};
+ sync();
+ for(const b of buttons)b.onclick=()=>{if(groupingMode===b.dataset.groupMode)return;groupingMode=b.dataset.groupMode;sync();savePreference(groupedSetting,groupingMode);clearTimeout(debounce);void find()};
+}
+if($('loadMoreResults'))$('loadMoreResults').onclick=()=>{const s=librarySearch;if(s?.error)void find();else if(s){s.pauseAuto=false;void loadLibraryPage(s)}};
+$('results').addEventListener('keydown',async event=>{
+ const s=librarySearch,key=libraryNodeKey(event.target);if(!s||!s.keys.has(key))return;
+ const place=s.keys.get(key),i=s.focusKeys.indexOf(key);
+ let next=null;
+ if(event.key==='Tab'){next=i+(event.shiftKey?-1:1)}
+ else if(event.key==='ArrowRight')next=i+1;
+ else if(event.key==='ArrowLeft')next=i-1;
+ else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+  const row=s.rows[place.row.index+(event.key==='ArrowDown'?1:-1)];
+  if(row)next=s.focusKeys.indexOf(row.type==='group'?row.key:cardKey(row.items[Math.min(place.column,row.items.length-1)]));
+  else next=event.key==='ArrowDown'?s.focusKeys.length:-1;
+ }else return;
+ if(next>=0&&next<s.focusKeys.length){event.preventDefault();focusLibraryKey(s.focusKeys[next]);return}
+ if(next===s.focusKeys.length&&s.cursor&&!s.loading&&!s.error){event.preventDefault();const oldKey=key;
+  if(await loadLibraryPage(s)&&librarySearch===s){const k=s.focusKeys.indexOf(oldKey)+1;if(s.focusKeys[k])focusLibraryKey(s.focusKeys[k]);else $('loadMoreResults')?.focus()}
+ }
+});
 function readMode(source){$('source').hidden=!source;$('preview').hidden=source;
  $('sourceMode').setAttribute('aria-pressed',String(source));$('previewMode').setAttribute('aria-pressed',String(!source));
  if(source&&$('source').querySelector('.selected'))$('source').querySelector('.selected').scrollIntoView({block:'nearest'});
@@ -153,15 +407,17 @@ async function open(e, options={}){
  const id=++readRequest;
  try{
   const call={repoId:e.repo_id,path:e.path};
-  if(e.graphGeneration)call.generation=e.graphGeneration;
+  const expectedGeneration=repos.get(e.repo_id)?.generation??null;
+  if(e.graphGeneration)call.generation=e.graphGeneration;else call.expectedGeneration=expectedGeneration;
   const [article,index]=await Promise.all([invoke(e.graphGeneration?'read_tiled_article':'read_page',call),
-   catalogIndex(e.repo_id,e.graphGeneration)]);
+   catalogIndex(e.repo_id,e.graphGeneration,expectedGeneration)]);
 
   if(id!==readRequest)return false;
   const body=e.graphGeneration?article.content:article;
-  if(e.graphGeneration&&article.metadata?.title)e={...e,title:article.metadata.title};
+  const resolvedTitle=e.graphGeneration?article.metadata?.title:index.byPath.get(e.path)?.title;
+  if(resolvedTitle||repos.get(e.repo_id)?.name)e={...e,title:resolvedTitle||e.title,repo:repos.get(e.repo_id)?.name||e.repo};
   if(options.follow&&current)trail.push({entry:current,scroll:$('readerScroll').scrollTop,source:!$('source').hidden});
-  if(!options.follow&&!options.restore&&view!=='reader'){trail.length=0;readerOrigin=view;}
+  if(!options.follow&&!options.restore&&view!=='reader'){trail.length=0;readerOrigin=view;if(view==='library')libraryBack={scroll:$('resultScroll').scrollTop,key:cardKey(e),anchor:firstVisibleLibraryAnchor()};}
   current=e;currentBody=body;
   const skipped=repos.get(e.repo_id)?.skipped;
   $('readTitle').textContent=e.title;$('readPath').textContent=e.repo+' / '+e.path+(skipped?' · Incomplete capture · '+skipped+' omitted':'');
@@ -189,19 +445,8 @@ $('add').onclick=async()=>{$('add').disabled=true;status('Choose an OKF bundle f
   $('repos').querySelector('button[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   await find();
  }else status()}catch(err){status(String(err),true)}finally{$('add').disabled=false}};
-$('refreshBundle').onclick=async()=>{
- const id=repoId;if(id===null||refreshing||forgetting)return;
- refreshing=true;nav();status('Checking the source bundle for changes…');
- try{
-  const r=await invoke('refresh_bundle',{repoId:id});
-  readRequest++;request++;graphRequest++;repos.set(r.id,r);bundleIndexes.delete(r.id);graphCache.delete(r.id);
-  if(shownGraph===r.id)shownGraph=null;
-  if(current?.repo_id===r.id){current=null;currentBody='';trail.length=0;if(view==='reader')show('library')}
-  syncReaderControls();nav();status(r.skipped?'Some items could not be included.':'Bundle refreshed.');
-  if(view==='graph')await openGraphView();else await find();
- }catch(err){status('Refresh failed. Previous bundle view kept. '+String(err),true)}
- finally{refreshing=false;nav()}
-};
+wireRefreshControls();
+
 function bindBundleMenu(row,target){
  row.addEventListener('contextmenu',event=>{
   event.preventDefault();
@@ -258,7 +503,7 @@ async function forgetBundle({id,path}){
 }
 $('forgetBundle').onclick=()=>void forgetBundle({id:repoId});
 $('query').oninput=()=>{show('library');request++;clearTimeout(debounce);debounce=setTimeout(find,100)};
-$('library').onclick=()=>show('library');$('graph').onclick=()=>{
+$('library').onclick=()=>{show('library');libraryResize()};$('graph').onclick=()=>{
  show('graph');
  if(tiledSession&&shownGraph===graphRepoId)postTiled(tiledSession,{type:'show-full'});
  void openGraphView()
@@ -272,7 +517,14 @@ $('showBundles').onclick=()=>setBundlePanel(!panels.bundles);
 $('showReader').onclick=()=>{if(current)void open(current)};
 $('backArticle').onclick=()=>void goBackArticle();
 $('backToBrowse').onclick=()=>{
- show(readerOrigin);(readerOrigin==='graph'?$('graph'):$('results').querySelector('.card[aria-pressed=true]')||$('query')).focus();
+ show(readerOrigin);
+ if(readerOrigin==='graph'){$('graph').focus();return}
+ if(libraryBack){
+  if(!libraryScrollToAnchor(libraryBack.anchor))$('resultScroll').scrollTop=libraryBack.scroll;
+  renderLibraryWindow();
+  if(librarySearch?.keys.has(libraryBack.key)){focusLibraryKey(libraryBack.key,true);return}
+ }
+ $('query').focus();
 };
 
 $('previewMode').onclick=()=>readMode(false);$('sourceMode').onclick=()=>readMode(true);
@@ -283,6 +535,7 @@ function savePreference(key,value){try{if(value===null)localStorage.removeItem(k
 function setCardSize(size){
  $('density').value=String(size);
  document.documentElement.style.setProperty('--cell',$('density').value+'px');
+ if(librarySearch?.entries.length&&view==='library')rebuildLibraryLayout(librarySearch);
 }
 function setupStatus(info='',error=false){
  const out=$('setupStatus');out.textContent=info;out.hidden=!info;out.classList.toggle('setup-error',error);
@@ -330,7 +583,7 @@ $('density').oninput=e=>{setCardSize(e.currentTarget.value);savePreference(densi
 document.addEventListener('keydown',e=>{if(e.target.closest?.('dialog'))return;if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openSettings();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('library');$('query').focus()}});
 function syncGraphChoices(){
  const choice=$('graphRepo'), fragment=document.createDocumentFragment();
- for(const r of repos.values())fragment.append(new Option(r.name,String(r.id)));
+ for(const r of [...repos.values()].sort((a,b)=>compareBundleRows({repo:a,name:a.name,path:a.root},{repo:b,name:b.name,path:b.root})))fragment.append(new Option(r.name,String(r.id)));
  if(savedGraph)fragment.append(new Option('Saved: '+savedGraph.name,'import'));
  if(!fragment.childNodes.length)fragment.append(new Option('No bundles open',''));
  choice.disabled=!repos.size&&!savedGraph;
@@ -468,7 +721,7 @@ let restoreTimer;
   if(report.warning)status(report.warning,true);
  }catch(err){status(String(err),true)}
  finally{
-  clearTimeout(restoreTimer);ready();missing();restoring=false;pendingRoots=[];$('add').disabled=false;nav();if(view==='library')void find();
+  clearTimeout(restoreTimer);ready();missing();restoring=false;pendingRoots=[];$('add').disabled=false;nav();if(view==='library')void find();startStartupRefresh();
  }
 })().catch(err=>{restoring=false;$('add').disabled=false;status(String(err),true);nav()});
 
@@ -491,6 +744,7 @@ function settingsPage(layout){
  $('accessTab').setAttribute('aria-pressed',String(!layout));
  $('layoutTab').setAttribute('aria-pressed',String(layout));
  $('settingsPanel').checked=panels.bundles;
+ $('settingsAutoRefresh').checked=startupRefreshEnabled();
  $('settingsSize').value=$('density').value;
  $('sizeValue').value=$('density').value+' px';
 }

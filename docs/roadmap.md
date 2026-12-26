@@ -8,6 +8,15 @@ updated: 2026-12-23
 
 # OKFarium roadmap
 
+## Next Desktop work package (OKF-L2, planned)
+
+| Limit today | Work on record | Where | State |
+|---|---|---|---|
+| Refresh one bundle; warm startup reuses old capture | Refresh all and conditional background change check | OKF-I027, OKF-I028, [L2.1–2](library-reader-work-package.md) | Local trial verified |
+| Source metadata and claim references flattened / raw | Source cards, claim attribution and compact evidence mode | OKF-I029, OKF-I030, L2.3–4 | Local trial verified |
+| Sidebar uses insertion order | Natural alphabetical display-title order | OKF-I031, L2.1 | Local trial verified |
+| Flat card grid and first 100 results only | Group headers, paged/windowed browsing and verified rank continuity | OKF-I032, OKF-I033, L2.6–7 | Local trial; full scale/user feedback pending |
+
 This page collects today's limits and the work that is on record for them. It has no dates, because the project has set none. "Recorded" means that a plan, an issue or a feature file names the work. "Not planned" means that nothing was found.
 
 ## Limits people meet first

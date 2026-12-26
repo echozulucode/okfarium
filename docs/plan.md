@@ -1,5 +1,9 @@
 # Active plan
 
+## Next Desktop work package: OKF-L2
+
+[Library freshness, evidence reader, and scalable browsing](library-reader-work-package.md) records confirmed OKF-I027–I033. Prioritize Refresh all, background startup change checks, source/claim presentation, and alphabetical bundle sorting (L2.1–5). Retain SQLite and previous qualification gates. The owner subsequently approved the grouped headers and virtualized paging trial (L2.6–7) along with L2.1–5 on local branch codex/okf-l2-library-reader. Local preview implemented and functionally qualified; full-size benchmark underway. No push/release; owner trial before publication.
+
 [0.2.0 is published](release-0.2.0.md) following signed Windows Setup and production updater check/download qualification. Interactive installed-app update from v0.1.9 remains the outstanding OKF-I017 acceptance, not established by the automated tests. The roadmap below does not imply that experimental migration or hosted features ship.
 
 [Rust CLI/MCP quality and transition roadmap](cli-mcp-quality-roadmap.md) is the milestone and work-package baseline. The current gate is OKF-1.1 plus the benchmark baseline portion of OKF-1.3. The capture receipt is scoped to Markdown. Asset identity and evidence-preserving migration remain OKF-2.1–2.3, not implied by a complete Markdown capture.

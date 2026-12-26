@@ -10,3 +10,27 @@
 .card-snippet{font-size:11.5px;-webkit-line-clamp:2;color:var(--muted)}
 .card-path{margin-top:auto;padding-top:3px}
 .card mark{color:#fff3d2;background:#584427;border-radius:2px}
+
+/* Library viewport rows are fixed-height and only visible rows are mounted. */
+#results.virtual-library{display:block;position:relative;padding:0;min-height:0;box-sizing:border-box}
+#results.virtual-library .empty-state{padding:55px 16px}
+.library-row{position:absolute;inset-inline-start:calc(14px + var(--library-indent,0px));inset-inline-end:14px;display:grid;grid-template-columns:repeat(var(--library-columns,1),minmax(0,1fr));gap:10px;align-items:stretch}
+.library-row>.card{height:100%;min-height:0}
+.library-group-row{display:block}
+.library-group-heading{margin:0;height:100%;font-size:14px;font-weight:650}
+.library-group-toggle{height:100%;width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:0 4px;background:none;border:0;border-radius:3px;color:var(--fg)}
+.library-group-toggle:hover{background:none}
+.library-group-toggle:hover .library-group-label{text-decoration:underline;text-underline-offset:3px}
+.library-group-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.library-chevron{color:var(--muted);font-size:13px}
+#libraryPageActions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;padding:10px 14px 18px;color:var(--muted);font-size:12px}
+#libraryPageActions[hidden],#libraryPageActions button[hidden]{display:none}
+/* Keep refresh/check and view options adjacent, independent of result counts. */
+.catalog-bar{height:auto;min-height:40px;justify-content:flex-start;flex-wrap:wrap;gap:5px 9px;padding:4px 13px}
+.catalog-bar>#scope{flex:0 1 auto;min-width:0;max-width:32%}
+.library-tools{display:flex;align-items:center;gap:3px;flex:none}
+.library-group-control{display:flex;align-items:center;flex:none;border:1px solid var(--line-strong);border-radius:6px;margin-inline-start:4px;padding:2px;gap:1px}
+.library-group-control .icon{width:28px;height:26px;padding:5px;border-radius:3px}
+.library-group-control .icon[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.catalog-bar>#resultsCount{margin-inline-start:auto;flex:0 1 auto;min-width:0}
+@media(max-width:880px){.catalog-bar>#scope{max-width:100%}}

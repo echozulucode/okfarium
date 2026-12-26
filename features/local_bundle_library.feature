@@ -153,3 +153,34 @@ Feature: Local bundle library
     Given a category index supplies a title or a first heading
     Then the Library and graphs use the authored label
     And the folder key still determines its color
+
+  @local_trial @OKF-I027
+  Scenario: Refresh all registered bundles
+    Given several bundles are open
+    And their source pages have changed
+    When the reader refreshes all bundles
+    Then every reachable bundle shows its current pages
+    And unavailable bundles retain their registration
+
+  @local_trial @OKF-I028
+  Scenario: Check for changes after opening the saved library
+    Given a saved bundle was edited while Desktop was closed
+    And automatic startup checking is enabled
+    When the reader opens Desktop
+    Then the saved library becomes available without waiting for the check
+    And the changed content becomes available after the check completes
+
+  @local_trial @OKF-I028
+  Scenario: Preserve the last readable generation
+    Given a bundle has a complete saved index
+    And a source page cannot be read
+    When the reader refreshes the bundle
+    Then the last complete content remains available
+    And Desktop reports the unsuccessful refresh
+
+  @local_trial @OKF-I031
+  Scenario: List bundles alphabetically
+    Given several named bundles have been added in arbitrary order
+    When the reader opens the library
+    Then the bundle names are alphabetically ordered
+    And All bundles remains the first choice

@@ -160,3 +160,18 @@ sign-updater:
 # Install the pinned version-aware Tauri signing CLI; never installs a global package.
 updater-tools:
     npm install --prefix .tmp/okfarium-updater-tool --ignore-scripts --no-audit --no-fund --no-package-lock --save-exact @tauri-apps/cli@2.12.5
+
+# Launch the optimized OKF-L2 local trial with separate settings, cache and WebView profile.
+[windows]
+preview-library:
+    pwsh -NoProfile -File scripts/run-library-preview.ps1
+
+# Re-run local preview's UI and native checks (requires optimized Desktop build).
+[windows]
+test-library-reader-preview:
+    node tests/reader-evidence.mjs
+    node tests/library-paged-ui.mjs
+    $env:OKFARIUM_HIERARCHY_EXE=(Resolve-Path desktop/src-tauri/target/release/okfarium-desktop.exe).Path; node tests/library-hierarchy-native.mjs
+    $env:OKFARIUM_READER_EXE=(Resolve-Path desktop/src-tauri/target/release/okfarium-desktop.exe).Path; node tests/reader-evidence-native.mjs
+    $env:OKFARIUM_REFRESH_EXE=(Resolve-Path desktop/src-tauri/target/release/okfarium-desktop.exe).Path; node tests/refresh-all-desktop.mjs
+    $env:OKFARIUM_SCALE_EXE=(Resolve-Path desktop/src-tauri/target/release/okfarium-desktop.exe).Path; node tests/library-scale-desktop.mjs --sustained

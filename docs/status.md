@@ -1,5 +1,21 @@
 # OKFarium candidate status
 
+## Owner toolbar/search feedback (December 24, 2026)
+
+OKF-L2 preview revision 3 has adjacent refresh/check and segmented Flat/Auto/Grouped icons, default grouped search for new profiles, persisted explicit settings, and unchanged native ranking/paging. Windows native hierarchy and 860-item browser checks passed. 100-root/300-match warm IPC median first page: flat 314 ms, grouped 269 ms; continuation flat 99 ms, grouped 53 ms. Both returned the exact same 300 matches. Full 100-root/50,045-match comparison passed: warm median 671/564 ms first page and 87/14 ms continuation (flat/grouped), 0.872 s first visible, 2.468 s all restored. Both modes returned the full count and sampled pages were unique; no exhaustive 50k traversal or end-to-end rendering claim. No commit, push or installation. See [work package](library-reader-work-package.md).
+
+## Owner review of grouping prototype (December 23, 2026, 21:18 Central)
+
+Owner prefers natural nested group headers (title and disclosure only, no counts or color) and indented cards. Revised optimized local preview rebuilt and passed actual Windows hierarchy and independent 860-result browser tests. Reopen just preview-library after closing the old window; source and preview settings preserved. Original 50,045-concept run ended before metrics (WebView target closed at 99/100 restore progress during startup check; no cause proved). No push/release. Preserve earlier qualified functional receipt separately from the new layout.
+
+## OKF-L2 local trial ready (December 23, 2026)
+
+Local branch codex/okf-l2-library-reader implements refresh all/startup check, alphabetic list, source/claim reader and grouped/paged Library. Optimized Windows preview built and tested; use just preview-library with isolated settings/cache. 22 native core, 22 Desktop (1 ignored signed installer), 39 Node checks passed plus synthetic and native UI tests; actual 100 roots/300 concepts paged traversal passed. Full 50,045-concept qualification running, user trial and release qualification pending. See [receipt](library-reader-work-package.md#local-implementation-and-qualification--december-23-2026) and I034/I035. No commits, push, tag or release.
+
+## 2026-12-23: Next Desktop planning
+
+Reviewed v0.2.0 code and a synthetic Markdown renderer fixture. Added OKF-I027–I033 and [OKF-L2 work package](library-reader-work-package.md): refresh all, conditional startup refresh, provenance/source and claim UX, alphabetical sidebar. Grouped Library and unlimited-via-paging UX are deferred options with design/effort and test gates, not implemented. Existing I020–I026 working-tree entries preserved. Next action: owner review and approval of L2.1–5, then qualification by roles. No code, binary, cache, test execution beyond the isolated renderer probe, or release changed.
+
 ## 0.2.0 published
 
 [Changes and compatibility notes](releases/0.2.0.md) cover the combined release. [Release evidence](release-0.2.0.md): stable latest published 2026-12-23, signed hosted Windows Setup upgrade, exact package checks, anonymous public assets and production updater library check passed. Interactive installed-app update and clean-VM manual receipts remain open; the user can test About & Setup > Check for updates.

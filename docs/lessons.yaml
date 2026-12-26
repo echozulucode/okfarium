@@ -70,3 +70,18 @@ lessons:
     finding: The unchanged installed updater uses the public stable latest endpoint; a draft cannot qualify that production route.
     apply: Verify exact signed assets and Setup lifecycle before publication; after publication verify anonymous latest feed and pinned updater check/download, then separately obtain real interactive confirmation, install, relaunch and saved-library receipt.
     evidence: release-0.2.0.md
+
+  - id: OKF-L016
+    finding: A warm cache open is not a source freshness check; metadata fingerprints cannot detect every same-size same-time edit.
+    apply: Keep startup nonblocking, generation-bind recent exact receipts, distinguish metadata-only from byte verification, periodically recheck exactly and retain explicit force.
+    evidence: ../tests/refresh-all-desktop.mjs
+
+  - id: OKF-L017
+    finding: A first incomplete generation in a second storage engine can shadow a complete previous generation even when each store individually preserves its own complete generations.
+    apply: Qualify fallback across ordinary and large graph stores and direct mode; retain last complete reader view, report omission and reject stale article/reference generations.
+    evidence: ../desktop/src-tauri/src/catalog.rs
+
+  - id: OKF-L018
+    finding: Removing a result cap is not sufficient for large interactive browsing.
+    apply: Bound card payload and mounted DOM separately, keep compact generation-pinned ranking metadata, verify all-result reachability, focus and stale continuations before claiming scale; distinguish full benchmark from small synthetic success.
+    evidence: ../tests/library-paged-ui.mjs

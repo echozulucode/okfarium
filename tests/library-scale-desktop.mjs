@@ -9,7 +9,7 @@ import {join,resolve,toNamespacedPath} from 'node:path';
 import net from 'node:net';
 const root=await mkdtemp(join(tmpdir(),'okfarium-library-scale-'));
 const settings=join(root,'settings'),cache=join(root,'cache'),exe=join(root,'okfarium-desktop.exe');
-const full=process.argv.includes('--full'), n=100, small=full?455:3, large=full?5000:0;
+const full=process.argv.includes('--full'), medium=process.argv.includes('--medium'), scalable=full||medium, n=100, small=full?455:medium?50:3, large=scalable?5000:0;
 const roots=[]; const registry=join(settings,'bundles.json');
 let app,browser;
 const metrics={roots:n,concepts:(n-1)*small+(large||small),runs:[]};
@@ -37,7 +37,7 @@ async function launch(label){
  page.setDefaultTimeout(15000);
  await page.locator('#repos .repo-name').filter({hasText:/Bundle-|Saved-/}).first().waitFor();
  const firstVisible=performance.now()-start;
- const deadline=performance.now()+(full?1200000:120000);
+ const deadline=performance.now()+(scalable?1200000:120000);
  let lastProgress=0;
  while(!await page.locator('#add').isEnabled()){
   if(performance.now()>deadline)throw Error('Timed out restoring saved bundles');
@@ -47,6 +47,8 @@ async function launch(label){
   await new Promise(r=>setTimeout(r,500));
  }
  const restored=performance.now()-start;
+ // Startup refresh is nonblocking; finish it before deliberate stale-index assertions.
+ await page.waitForFunction(()=>!refreshBatch,{},{timeout:scalable?1200000:120000});
  await page.locator('#results .card').first().waitFor();
  await new Promise(r=>setTimeout(r,1000));
  const bundleRows=await page.evaluate(()=>window.__TAURI__.core.invoke('list_bundles'));
@@ -57,6 +59,52 @@ async function launch(label){
   const entries=await page.evaluate(({q,id})=>window.__TAURI__.core.invoke('search',{query:q,repoId:id}),{q,id});
   return {entries,elapsed:performance.now()-t};
  };
+ const paged=async(q,id=null,grouped=false,cursor=null,limit=50)=>{
+  const t=performance.now();
+  const data=await page.evaluate(input=>window.__TAURI__.core.invoke('search_library_page',input),{query:q,repoId:id,grouped,cursor,limit});
+  return {data,elapsed:performance.now()-t};
+ };
+ const first=await paged('sharedsearch');assert.equal(first.data.total,metrics.concepts);
+ const timings=[first.elapsed],keys=new Set(first.data.entries.map(e=>JSON.stringify([e.repo_id,e.path])));
+ let next=first.data.nextCursor;
+ // Complete traversal of the quick corpus; representative first ten pages on full-size benchmark.
+ for(let i=1;next&&(scalable?i<10:true);i++){
+  const result=await paged('sharedsearch',null,false,next);timings.push(result.elapsed);
+  for(const e of result.data.entries){const key=JSON.stringify([e.repo_id,e.path]);assert.ok(!keys.has(key),'Duplicated paged result');keys.add(key)}
+  next=result.data.nextCursor;
+ }
+ if(!scalable){assert.equal(keys.size,metrics.concepts);assert.equal(next,null)}
+ // Alternate equal keyword queries with the same limit and scope, comparing
+ // first-page construction and continuation in both modes. Do not compare
+ // a grouped browse with a ranked keyword query.
+ const comparison={flat:{first:[],next:[],visited:0},grouped:{first:[],next:[],visited:0}};
+ for(let trial=0;trial<3;trial++){
+  for(const grouped of (trial%2===0?[false,true]:[true,false])){
+   const m=comparison[grouped?'grouped':'flat'];
+   let result=await paged('sharedsearch',null,grouped);m.first.push(Math.round(result.elapsed));
+   assert.equal(result.data.total,metrics.concepts);
+   const seen=new Set();let continuation=result.data.nextCursor,visited=0;
+   const verify=data=>{
+    const defs=new Map(data.groups.map(g=>[g.key,g]));
+    for(const e of data.entries){
+     const key=JSON.stringify([e.repo_id,e.path]);assert.ok(!seen.has(key),'Duplicated search hit');seen.add(key);
+     if(grouped){assert.ok(defs.has(e.group_key),'No matching group');let g=defs.get(e.group_key);while(g.parent_key){assert.ok(defs.has(g.parent_key));g=defs.get(g.parent_key)}}
+     else assert.equal(e.group_key,null);
+    }
+    visited+=data.entries.length;
+   };
+   verify(result.data);
+   for(let i=1;continuation&&i<6;i++){
+    result=await paged('sharedsearch',null,grouped,continuation);m.next.push(Math.round(result.elapsed));verify(result.data);continuation=result.data.nextCursor;
+   }
+   m.visited=visited;
+   if(!scalable){assert.equal(visited,metrics.concepts);assert.deepEqual([...seen].sort(),[...keys].sort())}
+  }
+ }
+ console.log('Grouped vs flat keyword search: '+JSON.stringify({label,total:metrics.concepts,...comparison}));
+ const group=await paged('',null,true);assert.equal(group.data.total,metrics.concepts+n);
+ assert.ok(group.data.groups.length>0);assert.ok(group.data.entries.every(e=>e.group_key));
+ console.log('Native paged Library: '+JSON.stringify({total:first.data.total,visited:keys.size,firstMs:Math.round(timings[0]),nextPageMs:timings.slice(1).map(Math.round),groupedFirstMs:Math.round(group.elapsed)}));
  const late=bundleRows.find(b=>b.name==='Bundle-098'),last=bundleRows.find(b=>b.name==='Bundle-099');
  assert.ok(late&&last);
  for(const q of ['uniquealp','uniqueome']){
@@ -103,7 +151,7 @@ async function launch(label){
   const graph=await page.evaluate(id=>window.__TAURI__.core.invoke('build_bundle_graph',{repoId:id}),last.id);
   assert.equal(graph.schemaVersion,'okfarium-tiled/1');
  }
- const m={label,firstVisibleMs:Math.round(firstVisible),allRestoredMs:Math.round(restored),allSearchMs:all.map(Math.round),scopedSearchMs:scoped.map(Math.round),desktopPrivateMiB:memory.desktopMiB,desktopTreePrivateMiB:memory.treeMiB,sustained};
+ const m={label,firstVisibleMs:Math.round(firstVisible),allRestoredMs:Math.round(restored),allSearchMs:all.map(Math.round),scopedSearchMs:scoped.map(Math.round),desktopPrivateMiB:memory.desktopMiB,desktopTreePrivateMiB:memory.treeMiB,sustained,comparison};
  metrics.runs.push(m);console.log(JSON.stringify(m));
  await stop();
 }
@@ -114,10 +162,12 @@ try{
   await writeFile(join(dir,'index.md'),'---\nokf_version: "0.3"\n---\n# Bundle-'+id+'\n');
   roots.push(toNamespacedPath(dir));
   const count=i===99?(large||small):small;
+  // Keep the known refresh/reader target at the root; distribute other concepts over nested folders.
+  for(let bucket=0;bucket<4;bucket++)await mkdir(join(dir,'section-'+bucket,'detail'),{recursive:true});
   for(let offset=0;offset<count;offset+=32){
    await Promise.all(Array.from({length:Math.min(32,count-offset)},(_,k)=>{
     const j=offset+k,num=String(j).padStart(4,'0');
-    return writeFile(join(dir,'topic-'+num+'.md'),'---\ntype: Concept\ntags: [fixture]\n---\n# Concept '+id+'-'+num+'\n\nsharedsearch sample body '+(j===0&&i===98?'uniquealpha':j===0&&i===99?'uniqueomega':'')+'\n');
+    return writeFile(j===0?join(dir,'topic-'+num+'.md'):join(dir,'section-'+(j%4),'detail','topic-'+num+'.md'),'---\ntype: Concept\ntags: [fixture]\n---\n# Concept '+id+'-'+num+'\n\nsharedsearch sample body '+(j===0&&i===98?'uniquealpha':j===0&&i===99?'uniqueomega':'')+'\n');
    }));
   }
   if(i%10===9)console.log('Created '+(i+1)+' bundles');

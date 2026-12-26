@@ -46,3 +46,39 @@ Feature: Find bundle pages
     Given six pages mention a phrase and one guide focuses on it
     When the guide moves between folders
     Then the guide still leads body matches and an exact title still comes first
+
+  @desktop @local_trial @OKF-I032
+  Scenario: Group browsing without hiding relevance-ranked search hits
+    Given the library contains pages in several bundles and authored categories
+    When the reader browses all bundles with an empty query
+    Then each bundle header opens its hierarchy of folder headings
+    And cards are indented according to the level of their containing folder
+    When the reader selects one bundle
+    Then its root cards remain visible without a redundant bundle header
+    And nested authored folder headings show only the title and disclosure control
+    When the reader collapses an ancestor heading
+    Then all its descendant headings and cards are hidden
+    And expanding it restores the loaded descendant cards
+    When the reader searches for a phrase in the default grouped mode
+    Then the matching cards remain under their containing folder headers
+    When the reader selects automatic grouping using the toolbar icon
+    Then the matching cards are shown in flat relevance order
+    When the reader selects the flat grouping icon
+    Then both browsing and search results are flat
+    And the chosen mode remains selected on the next launch
+
+  @desktop @local_trial @OKF-I033
+  Scenario: Scroll beyond the original first 100 matches
+    Given a bundle contains more than 100 matching pages
+    When the reader scrolls to the next page of results
+    Then the remaining matching pages become available without duplicates
+    And only the nearby rows of cards are mounted
+    When the reader opens a concept and returns to the library
+    Then the selected result position and keyboard focus are restored
+
+  @desktop @local_trial @OKF-I033
+  Scenario: Discard an obsolete continuation when its query changes
+    Given the reader has requested another page from a previous search
+    When the reader changes the search text before that page returns
+    Then only cards from the current query appear
+    And a stale search continuation cannot insert previous results

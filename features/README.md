@@ -23,3 +23,13 @@ The Gherkin describes externally visible behavior. It does not drive the existin
 A scenario tagged `@planned` with an issue ID, such as `@OKF-I010`, describes the expected behavior for an open issue in [issues.yaml](../docs/issues.yaml). The current release does not meet it.
 
 Use the fictional Bench Notes bundle or purpose-built synthetic fixtures. Never require a personal knowledge repository or network for these tests. Limits, format versions, fixture counts, CLI status values and protocol field names belong in the harness or fixture data rather than prose. The original two extraction smoke features were consolidated here so scenarios have one maintained home. Surface tags identify the boundary under test; they do not imply step definitions exist.
+
+### OKF-L2 local trial traceability (not yet published)
+
+| Scenarios | Executable local evidence |
+|---|---|
+| I027, I028, I031: refresh all, startup, complete snapshot retention, alphabetical order | tests/refresh-all-desktop.mjs, Rust refresh/catalog unit tests |
+| I029, I030: provenance, claim citations, ordinary notes and unresolved sources | tests/reader-evidence.mjs, tests/reader-evidence-native.mjs |
+| I032, I033: grouped browse, complete paged traversal, cancellation and reader return | tests/library-paged-ui.mjs, tests/library-hierarchy-native.mjs, Rust catalog and store tests, tests/library-scale-desktop.mjs |
+
+@local_trial marks implemented behaviors exercised in local preview, not a published release or Cucumber execution.
