@@ -66,6 +66,8 @@ documents:
   - path: releases/0.2.0.md
     purpose: User-facing changes since 0.1.9
 
+  - path: release-0.3.0.md
+    purpose: Signed release, exact package and publication evidence
   - path: releases/0.3.0.md
     purpose: User-facing changes since 0.2.0
 

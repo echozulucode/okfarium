@@ -1,8 +1,8 @@
 # OKFarium candidate status
 
-## 0.3.0 release candidate (December 27, 2026)
+## 0.3.0 published (December 27, 2026)
 
-Owner approved preparing and releasing the previously qualified Library/Reader work on main. See [0.3.0 release notes](releases/0.3.0.md). Exact Windows signed Setup, extracted payload and Ubuntu upgrade are being qualified against published 0.2.0; manual VM receipts and installed interactive updater acceptance remain separate.
+[0.3.0 release notes](releases/0.3.0.md) and [release evidence](release-0.3.0.md): public stable latest; exact signed Windows Setup upgrade with active MCP refusal, extracted Desktop/CLI/MCP and new native Library/Reader workflows, Ubuntu offline upgrade/uninstall, automated tests, CodeQL, and anonymous public bytes plus production updater check/download passed. Three pre-existing clean-VM manual receipts and interactive installed-app updater acceptance remain open.
 
 ## Owner toolbar/search feedback (December 24, 2026)
 

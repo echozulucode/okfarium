@@ -151,6 +151,7 @@ issues:
     history:
       - 2026-12-23: v0.1.9 published as manual bootstrap after automated qualification; first real advancing in-app installation remains separate.
       - 2026-12-23: v0.2.0 published; exact signed Setup upgrade and production feed check/download passed. Interactive install and restart not yet observed; see release-0.2.0.md.
+      - 2026-12-27: v0.3.0 published; signed Setup upgrade from v0.2.0 with connected MCP refusal and production check/download verified. Interactive installed-app update not observed; see release-0.3.0.md.
 
   - id: OKF-I018
     title: Discover bundles below the selected repository
