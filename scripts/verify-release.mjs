@@ -31,7 +31,7 @@ const scratch = await mkdtemp(join(tmpdir(), 'okfarium-release-'));
 const report = {version, generatedUtc:new Date().toISOString(), checks:[], warnings:[]};
 const fixture = join(root, 'examples/bench-notes');
 const [major,minor,patch] = version.split('.').map(Number);
-const baseline = version === '0.2.0' ? '0.1.9' : patch > 0 ? [major,minor,patch-1].join('.') : null;
+const baseline = ({'0.2.0':'0.1.9','0.3.0':'0.2.0'})[version] ?? (patch > 0 ? [major,minor,patch-1].join('.') : null);
 const packages = [
   ['windows-small', 'OKFarium_' + version + '_x64-online-setup.exe'],
   ['ubuntu', 'OKFarium_' + version + '_amd64.deb']
@@ -83,6 +83,12 @@ async function windowsPayload(id, file) {
       OKFARIUM_TILED_DENSE: '1', OKFARIUM_MAP_REAL: '0', OKFARIUM_TILED_CAPTURE: ''};
     run(process.execPath, ['tests/tiled-desktop.mjs'], {env, timeout: 300000});
     run(process.execPath, ['tests/group-map-desktop.mjs'], {env, timeout: 120000});
+    if (version === '0.3.0') {
+      // Qualify the new Library and Reader workflows through the exact extracted release.
+      const exact = {...env, OKFARIUM_HIERARCHY_EXE: app, OKFARIUM_READER_EXE: app, OKFARIUM_REFRESH_EXE: app};
+      for (const fixture of ['library-hierarchy-native','reader-evidence-native','refresh-all-desktop'])
+        run(process.execPath, ['tests/'+fixture+'.mjs'], {env:exact, timeout:300000});
+    }
     // Compare the exact prior payload when available. This is not a Windows Setup receipt.
     if (baseline) {
       const oldName = 'OKFarium_'+baseline+'_x64-online-setup.exe';
@@ -129,6 +135,7 @@ async function ubuntuLifecycle(file) {
     if (prior) {
       try { await stat(prior); registry = ''; } catch(err) { if (err.code !== 'ENOENT') throw err; }
     }
+    if (version === '0.3.0') assert.equal(registry, '', 'Published 0.2.0 DEB is required for upgrade qualification');
     if (registry === '') {
       await verifyChecksum(prior,basename(prior));
       pod('cp',prior,id+':/tmp/okf-qa/previous.deb');

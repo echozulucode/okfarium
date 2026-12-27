@@ -66,5 +66,8 @@ documents:
   - path: releases/0.2.0.md
     purpose: User-facing changes since 0.1.9
 
+  - path: releases/0.3.0.md
+    purpose: User-facing changes since 0.2.0
+
   - path: library-reader-work-package.md
     purpose: Next Desktop work package for refresh, evidence reader, sorting and deferred grouped/paged browsing

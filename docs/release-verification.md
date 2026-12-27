@@ -6,7 +6,7 @@ For custom options, run `node scripts/verify-release.mjs` directly with `--artif
 
     podman build -t localhost/okfarium-ubuntu-installer-qa:local -f container/Dockerfile.qa-ubuntu .
 
-The image build can download Ubuntu packages, but verification uses the local image with networking disabled. The previous release DEB (0.1.9 for 0.2.0), if present in the artifact directory with its checksum, is the upgrade baseline. The automated Ubuntu upgrade check seeds the saved list and checks its bytes, starts the Desktop window and exercises the real installed CLI and stdio MCP. It does not automate GTK's folder picker.
+The image build can download Ubuntu packages, but verification uses the local image with networking disabled. The previous release DEB (0.1.9 for 0.2.0; 0.2.0 for 0.3.0) is the upgrade baseline. For 0.3.0 the exact prior DEB and checksum are required. The 0.3.0 extracted Windows payload additionally exercises the native hierarchical browse, evidence reader and refresh workflows. The automated Ubuntu upgrade check seeds the saved list and checks its bytes, starts the Desktop window and exercises the real installed CLI and stdio MCP. It does not automate GTK's folder picker.
 
 ## Windows Setup receipts
 

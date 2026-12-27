@@ -10,7 +10,7 @@ OKFarium is a local desktop browser for Open Knowledge Format (OKF) bundles: fol
 
 Free to download, with optional support on itch.io.
 
-See the [v0.2.0 release notes](docs/releases/0.2.0.md) for folder discovery, saved-library sharing, maintenance tools and search changes. The only Windows setup for this version downloads WebView2 if needed.
+See the [v0.3.0 release notes](docs/releases/0.3.0.md) for conditional refresh, hierarchical browsing, paged results and improved source and evidence reading. The Windows setup downloads WebView2 if needed.
 
 ## See it in action
 

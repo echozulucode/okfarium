@@ -4,7 +4,7 @@ Both installers contain OKF-arium Desktop and the native CLI/stdio MCP executabl
 
 ## Windows x64
 
-Run `OKFarium_0.2.0_x64-online-setup.exe` and open OKFarium from Start. This is the only Windows setup for v0.2.0. It reuses Microsoft Edge WebView2 when present. If the runtime is missing, Setup needs internet access to download it. You can read local bundles offline after setup.
+Run `OKFarium_0.3.0_x64-online-setup.exe` and open OKFarium from Start. This is the only Windows setup for v0.3.0. It reuses Microsoft Edge WebView2 when present. If the runtime is missing, Setup needs internet access to download it. You can read local bundles offline after setup.
 
 Setup defaults to the current user. Uninstall through Windows Apps settings. Local candidates are unsigned.
 
@@ -24,7 +24,7 @@ On a disposable VM, record baseline WebView2 availability, test the online setup
 
 Run this from the directory containing the installer:
 
-    sudo apt install ./OKFarium_0.1.6_amd64.deb
+    sudo apt install ./OKFarium_0.3.0_amd64.deb
 
 APT resolves the system libraries such as WebKitGTK 4.1 and GTK 3. On an air-gapped workstation, supply those dependencies through the approved Ubuntu mirror or preinstalled packages. No WebKit or Ubuntu libraries are needed for the separately built headless container image. Open OKFarium from your app menu or run `okfarium-desktop`. The CLI and MCP command is `/usr/bin/okfarium`:
 

@@ -1,5 +1,9 @@
 # OKFarium candidate status
 
+## 0.3.0 release candidate (December 27, 2026)
+
+Owner approved preparing and releasing the previously qualified Library/Reader work on main. See [0.3.0 release notes](releases/0.3.0.md). Exact Windows signed Setup, extracted payload and Ubuntu upgrade are being qualified against published 0.2.0; manual VM receipts and installed interactive updater acceptance remain separate.
+
 ## Owner toolbar/search feedback (December 24, 2026)
 
 OKF-L2 preview revision 3 has adjacent refresh/check and segmented Flat/Auto/Grouped icons, default grouped search for new profiles, persisted explicit settings, and unchanged native ranking/paging. Windows native hierarchy and 860-item browser checks passed. 100-root/300-match warm IPC median first page: flat 314 ms, grouped 269 ms; continuation flat 99 ms, grouped 53 ms. Both returned the exact same 300 matches. Full 100-root/50,045-match comparison passed: warm median 671/564 ms first page and 87/14 ms continuation (flat/grouped), 0.872 s first visible, 2.468 s all restored. Both modes returned the full count and sampled pages were unique; no exhaustive 50k traversal or end-to-end rendering claim. No commit, push or installation. See [work package](library-reader-work-package.md).
